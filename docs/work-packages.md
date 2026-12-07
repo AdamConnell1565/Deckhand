@@ -24,9 +24,9 @@ Status: `todo` / `in progress (thread)` / `done`.
 
 | # | Task id(s) | What | Connections | Notes | Status |
 |---|---|---|---|---|---|
-| 2.1 | `user.new` | New user: name, username + domain, password, usage location, optional profile fields, licences, groups, shared mailbox and SharePoint access; `CopyFrom` user pre-fills licences, groups, mailbox access | Graph + Exchange | Largest package; mailbox access steps wait for the mailbox to exist (poll with timeout) | todo |
-| 2.2 | `user.edit-profile` | Job title, department, phones, manager, office, display name | Graph | Synced users: on-prem | todo |
-| 2.3 | `user.rename` | Change UPN and primary email, keep old as alias | Graph + Exchange | | todo |
+| 2.1 | `user.new` | New user: name, username + domain, password, usage location, optional profile fields, licences, groups, shared mailbox and SharePoint access; `CopyFrom` user pre-fills licences, groups, mailbox access | Graph + Exchange | Largest package; mailbox access steps wait for the mailbox to exist (poll with timeout) | done |
+| 2.2 | `user.edit-profile` | Job title, department, phones, manager, office, display name | Graph | Synced users: on-prem | done |
+| 2.3 | `user.rename` | Change UPN and primary email, keep old as alias | Graph + Exchange | | done |
 | 2.4 | `group.membership` | Add/remove a user to/from DLs, M365 groups, mail-enabled security groups | Graph + Exchange | DLs and mail-enabled security groups need Exchange cmdlets; dynamic groups read-only | done |
 | 2.5 | `mailbox.calendar-permissions` | Grant/change/remove calendar access | Exchange | `*-MailboxFolderPermission` on `<upn>:\Calendar` (localised folder name: resolve via `Get-MailboxFolderStatistics`) | done |
 | 2.6 | `mailbox.forwarding` | Set/clear forwarding, warn on external | Exchange | | done |

@@ -102,6 +102,44 @@ Describe 'Worker host (in process)' {
         } finally { $env:DECKHAND_TASKS = Join-Path $PSScriptRoot '..' 'fixtures' 'tasks' }
     }
 
+    It 'connects to Microsoft Teams when the manifest asks and disconnects after' {
+        $dir = Join-Path $TestDrive 'tasks3/test.teams'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        "@{ Id='test.teams'; Name='T'; Version='1.0.0'; Category='Reports'; Kind='query'; Target='Tenant'; Description='d'; Connections=@('Graph','Teams'); GraphScopes=@('User.Read.All') }" | Set-Content (Join-Path $dir 'task.psd1')
+        'function Invoke-Query { param($Context) @{ Data = 1 } }' | Set-Content (Join-Path $dir 'task.ps1')
+        $env:DECKHAND_TASKS = Join-Path $TestDrive 'tasks3'
+        try {
+            Mock -ModuleName Deckhand.Worker Connect-DeckhandGraph { @{ Account = 'tech@msp.example' } }
+            Mock -ModuleName Deckhand.Worker Connect-DeckhandTeams { }
+            Mock -ModuleName Deckhand.Worker Disconnect-MicrosoftTeams { }
+            Mock -ModuleName Deckhand.Worker Disconnect-MgGraph { }
+            $t = New-TestTenant
+            $f = New-RunFolder @{ mode = 'query'; taskId = 'test.teams'; tenant = $t }
+            Invoke-DeckhandWorkerHost -RunFolder $f
+            Should -Invoke -ModuleName Deckhand.Worker Connect-DeckhandTeams -Times 1 -ParameterFilter { $TenantId -eq $t.TenantId -and $AccountId -eq 'tech@msp.example' }
+            Should -Invoke -ModuleName Deckhand.Worker Disconnect-MicrosoftTeams -Times 1
+            Should -Invoke -ModuleName Deckhand.Worker Disconnect-MgGraph -Times 0
+            (Get-Events $f | Select-Object -Last 1).status | Should -Be 'completed'
+        } finally { $env:DECKHAND_TASKS = Join-Path $PSScriptRoot '..' 'fixtures' 'tasks' }
+    }
+
+    It 'does not disconnect Teams when the Teams sign-in failed' {
+        $dir = Join-Path $TestDrive 'tasks4/test.teamsfail'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        "@{ Id='test.teamsfail'; Name='T'; Version='1.0.0'; Category='Reports'; Kind='query'; Target='Tenant'; Description='d'; Connections=@('Teams') }" | Set-Content (Join-Path $dir 'task.psd1')
+        'function Invoke-Query { param($Context) 1 }' | Set-Content (Join-Path $dir 'task.ps1')
+        $env:DECKHAND_TASKS = Join-Path $TestDrive 'tasks4'
+        try {
+            Mock -ModuleName Deckhand.Worker Connect-DeckhandTeams { throw 'AADSTS50020: User account does not exist in tenant' }
+            Mock -ModuleName Deckhand.Worker Disconnect-MicrosoftTeams { }
+            $f = New-RunFolder @{ mode = 'query'; taskId = 'test.teamsfail'; tenant = (New-TestTenant) }
+            Invoke-DeckhandWorkerHost -RunFolder $f
+            Should -Invoke -ModuleName Deckhand.Worker Disconnect-MicrosoftTeams -Times 0
+            (Get-Events $f | Where-Object type -eq 'error').message | Should -Match 'AADSTS50020'
+            (Get-Events $f | Select-Object -Last 1).status | Should -Be 'failed'
+        } finally { $env:DECKHAND_TASKS = Join-Path $PSScriptRoot '..' 'fixtures' 'tasks' }
+    }
+
     It 'reports a sign-in failure as an error event' {
         $dir = Join-Path $TestDrive 'tasks2/test.signin'
         New-Item -ItemType Directory -Path $dir -Force | Out-Null

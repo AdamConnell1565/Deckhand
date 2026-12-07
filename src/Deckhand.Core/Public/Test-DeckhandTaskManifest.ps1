@@ -21,7 +21,7 @@ function Test-DeckhandTaskManifest {
     if ($Manifest.Kind -and $Manifest.Kind -notin 'action', 'query') { $errors.Add("Kind must be 'action' (step list, makes changes) or 'query' (read-only, returns data).") }
     if ($Manifest.TenantScope -and $Manifest.TenantScope -notin 'Client', 'Partner') { $errors.Add("TenantScope must be 'Client' or 'Partner'.") }
     foreach ($c in @($Manifest.Connections)) {
-        if ($c -and $c -notin 'Graph', 'Exchange', 'SharePoint') { $errors.Add("Unknown connection '$c'. Use Graph, Exchange and/or SharePoint.") }
+        if ($c -and $c -notin 'Graph', 'Exchange', 'SharePoint', 'Teams') { $errors.Add("Unknown connection '$c'. Use Graph, Exchange, SharePoint and/or Teams.") }
     }
     $types = 'text', 'bool', 'choice', 'multichoice', 'password', 'number', 'user', 'textarea'
     $names = @{}

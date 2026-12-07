@@ -10,6 +10,8 @@
         # SharePoint Online Management Shell: Windows PowerShell module, loaded into PowerShell 7 with
         # -UseWindowsPowerShell. Only tasks with Connections 'SharePoint' load it (OneDrive handover).
         @{ Name = 'Microsoft.Online.SharePoint.PowerShell'; Version = '16.0.27911.12000' }
+        # Teams PowerShell (*-Cs* cmdlets). 8.1.0 is the GA release of November 2026; GDAP supports all its cmdlets.
+        @{ Name = 'MicrosoftTeams';                 Version = '8.1.0' }
     )
     # Only needed by contributors running the tests.
     DevModules = @(

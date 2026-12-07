@@ -54,7 +54,7 @@ A task is `tasks/<area.name>/` (lower case, e.g. `user.reset-password`) with two
     Description = 'Microsoft-generated temporary password, change required at next sign-in.'
     Target      = 'User'           # User | Mailbox | Group | Tenant | AllTenants | None
     Destructive = $false           # $true = typed confirmation before Run
-    Connections = @('Graph')       # Graph, Exchange, SharePoint (SPO shell, needs Graph too); the host signs in for you
+    Connections = @('Graph')       # Graph, Exchange, SharePoint (SPO shell, needs Graph too), Teams; the host signs in for you
     GraphScopes = @('User.ReadWrite.All', 'UserAuthenticationMethod.ReadWrite.All')
     Roles       = @('User Administrator', 'Helpdesk Administrator', 'Password Administrator')  # any one; empty = read-only
     Keywords    = @('password', 'pw', 'reset')   # command bar matches
@@ -129,7 +129,7 @@ longer than 15 minutes (usually a sign-in window nobody answered) is stopped and
 
 ### What the host does for you (don't repeat it)
 
-- Signs in to Graph/Exchange for the chosen client, from the manifest. Never call `Connect-*` yourself.
+- Signs in to Graph/Exchange/SharePoint/Teams for the chosen client, from the manifest. Never call `Connect-*` yourself.
 - Marks steps whose `RequiredRoles` the engineer doesn't hold as **not permitted** before anything runs.
 - Applies the engineer's ticks and choices; locked steps (`blocked`, `notPermitted`, `onPrem`) can never be switched on.
 - **Execute re-runs `Invoke-Preflight`** on fresh data before `Invoke-Task`, so safeguards always see current state.
@@ -142,8 +142,9 @@ longer than 15 minutes (usually a sign-in window nobody answered) is stopped and
 
 1. **Graph only through `Invoke-DeckhandGraph`** (`-All` pages, `-Eventual` adds ConsistencyLevel). That keeps
    the worker to one Graph module and makes mocking one command.
-2. **Exchange through the EXO cmdlets** (`Get-Mailbox`, ...). If you use one not yet in `tests/TestHelpers.psm1`
-   `$ExternalCommands`, append it.
+2. **Exchange through the EXO cmdlets** (`Get-Mailbox`, ...), **Teams through the MicrosoftTeams cmdlets**
+   (`Get-CsOnlineUser`, ...). If you use one not yet in `tests/TestHelpers.psm1` `$ExternalCommands`, append it
+   (and any parameter name a mock filter needs to `$StubParameters` / `$StubSwitches`).
 3. **Preflight is read-only.** Every change happens in `Invoke-Task`, inside `Invoke-DeckhandStep` so one failure
    doesn't stop independent steps. No silent retries on writes.
 4. **Secrets only in `Secret`** (`@{ Label; Value }`), never in `Message`, `Detail`, card lines or logs.

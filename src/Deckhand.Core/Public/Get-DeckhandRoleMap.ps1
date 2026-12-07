@@ -32,5 +32,6 @@ function Get-DeckhandRoleMap {
         '4a5d8f65-41da-4de4-8968-e035b65339cf' = 'Reports Reader'
         '17315797-102d-40b4-93e0-432062caca18' = 'Compliance Administrator'
         'b0f54661-2d74-4c50-afa3-1ec803f12efe' = 'Billing Administrator'
+        'baf37b3a-610e-45da-9e62-d9d1e5e8914b' = 'Teams Communications Administrator'
     }
 }

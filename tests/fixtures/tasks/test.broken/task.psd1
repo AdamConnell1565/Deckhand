@@ -1,1 +1,1 @@
-@{ Id = 'Bad Id'; Name = 'Broken'; Version = 'x'; Category = 'Nope'; Target = 'User'; Description = 'Fixture with problems.'; Connections = @('Teams') }
+@{ Id = 'Bad Id'; Name = 'Broken'; Version = 'x'; Category = 'Nope'; Target = 'User'; Description = 'Fixture with problems.'; Connections = @('Nope') }

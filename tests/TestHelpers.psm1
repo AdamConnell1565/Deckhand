@@ -29,6 +29,9 @@ $script:ExternalCommands = @(
     'Get-AcceptedDomain'
     # SharePoint Online Management Shell
     'Connect-SPOService', 'Disconnect-SPOService', 'Get-SPOSite', 'Get-SPOUser', 'Set-SPOUser'
+    # MicrosoftTeams
+    'Connect-MicrosoftTeams', 'Disconnect-MicrosoftTeams'
+    'Get-CsOnlineUser', 'Get-CsPhoneNumberAssignment', 'Set-CsPhoneNumberAssignment', 'Remove-CsPhoneNumberAssignment'
 )
 
 $script:StubParameters = @(
@@ -45,8 +48,10 @@ $script:StubParameters = @(
     'FolderScope', 'IncludeOldestAndNewestItems', 'WindowsEmailAddress'
     # SharePoint
     'Url', 'ModernAuth', 'AuthenticationUrl', 'Site', 'LoginName', 'IsSiteCollectionAdmin', 'IncludePersonalSite', 'Limit'
+    # Teams
+    'AccountId', 'TelephoneNumber', 'NumberType', 'LocationId', 'EnterpriseVoiceEnabled', 'CapabilitiesContain', 'PstnAssignmentStatus', 'Top'
 )
-$script:StubSwitches = @('NoWelcome', 'DisableWAM', 'Shared', 'BypassSecurityGroupManagerCheck', 'Force', 'Archive', 'IncludeInactiveMailbox', 'SendAs', 'SendOnBehalf')
+$script:StubSwitches = @('NoWelcome', 'DisableWAM', 'Shared', 'BypassSecurityGroupManagerCheck', 'Force', 'Archive', 'IncludeInactiveMailbox', 'SendAs', 'SendOnBehalf', 'RemoveAll')
 
 function Initialize-DeckhandTest {
     <#

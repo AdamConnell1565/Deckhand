@@ -39,6 +39,24 @@ Management Shell with the client's own sign-in address, as Microsoft's GDAP guid
 **SharePoint Administrator** GDAP role. Graph can't do this one: delegated Graph only reaches files the
 engineer can already open, and GDAP roles can't open client files.
 
+Microsoft Teams needs no consent either: Deckhand uses the MicrosoftTeams module (Microsoft's own app) with
+`Connect-MicrosoftTeams -TenantId <client tenant id>`, signed in as the engineer.
+
+### GDAP roles for Teams (phone numbers)
+
+Teams tasks (e.g. `teams.phone-number`) need **Teams Administrator** or **Teams Communications Administrator**
+in the client's GDAP relationship. Add one to your GDAP role templates and security groups; Deckhand marks the
+steps "not permitted" in clients where you don't hold either. What Microsoft documents (checked December 2026):
+
+- Partner Center, *Workloads supported by GDAP*: "All PowerShell cmdlets from the Teams PowerShell module" are
+  supported through GDAP (module 3.2.0 Preview and later), and Teams phone numbers (Users and Voice) are listed.
+  Supported roles include Teams Administrator, Teams Communications Administrator, Teams Communications Support
+  Engineer/Specialist, Teams Device Administrator and Global Reader.
+- The same page lists **Operator Connect** as *not supported* through GDAP. Changes to Operator Connect numbers
+  may be refused for a partner account: test in a lab tenant first, and use the client's own admin if so.
+- `Connect-MicrosoftTeams` docs only say `-TenantId` picks the tenant (home tenant if left out); nothing more on
+  GDAP. Deckhand passes `-TenantId` and, when known, `-AccountId` with your UPN.
+
 ### 3. Optional: sign the scripts
 
 If Group Policy enforces **AllSigned**, sign every `.ps1`, `.psm1` and `.psd1` with the MSP's code-signing
@@ -59,6 +77,9 @@ between engineers.
 
 - **Exchange sign-in per run.** Each task runs in a fresh PowerShell process; Graph reuses your cached sign-in,
   but Exchange Online may ask you to pick your account again for each run that touches mailboxes.
+- **Teams sign-in per run.** Like Exchange, each Teams run is a new process, so Teams may ask you to pick your
+  account again. MicrosoftTeams 8.1.0 is pinned. If sign-in fails with a WAM error, `Connect-MicrosoftTeams`
+  has a `-DisableWAM` switch (7.8.1-preview and later) that Deckhand does not pass yet.
 - **ExchangeOnlineManagement 3.7 to 3.8 broke GDAP sign-in.** Version 3.9.2 is pinned with `-DisableWAM`
   (Settings > "Exchange sign-in without WAM"). Test any upgrade before changing `config/modules.psd1`.
 - **SharePoint Online module on PowerShell 7.** It is a Windows PowerShell module, so Deckhand imports it with

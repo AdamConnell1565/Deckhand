@@ -47,7 +47,7 @@ function Invoke-DeckhandWorkerHost {
         Settings   = Get-DeckhandSetting
     }
 
-    $connected = @{ Graph = $false; Exchange = $false; SharePoint = $false }
+    $connected = @{ Graph = $false; Exchange = $false; SharePoint = $false; Teams = $false }
     $status = 'completed'
     try {
         Write-DeckhandLog -Run $logRun -Entry ([ordered]@{ event = 'start'; mode = $req.mode })
@@ -84,6 +84,12 @@ function Invoke-DeckhandWorkerHost {
             Write-DeckhandStatus -Message 'Connecting to SharePoint Online'
             Connect-DeckhandSharePoint -AdminUrl $tenant.SharePointAdminUrl -TenantId $tenant.TenantId
             $connected.SharePoint = $true
+        }
+        if ($task.Connections -contains 'Teams') {
+            if (-not $tenant.TenantId) { throw 'No client tenant chosen for Microsoft Teams.' }
+            Write-DeckhandStatus -Message 'Connecting to Microsoft Teams'
+            Connect-DeckhandTeams -TenantId $tenant.TenantId -AccountId $context.Tech | Out-Null
+            $connected.Teams = $true
         }
 
         # Load the task's functions into this scope.
@@ -142,6 +148,7 @@ function Invoke-DeckhandWorkerHost {
     } finally {
         if ($connected.Exchange) { try { Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue | Out-Null } catch { } }
         if ($connected.SharePoint) { try { Disconnect-SPOService -ErrorAction SilentlyContinue | Out-Null } catch { } }
+        if ($connected.Teams) { try { Disconnect-MicrosoftTeams -ErrorAction SilentlyContinue | Out-Null } catch { } }
         # No Disconnect-MgGraph: it would clear the engineer's cached sign-in and force a new MFA
         # prompt on every run. The Graph session ends when this process exits.
         Write-DeckhandEvent -Event ([ordered]@{ type = 'end'; status = $status })

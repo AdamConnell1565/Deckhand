@@ -90,7 +90,7 @@ Describe 'Task discovery' {
         $broken = $tasks | Where-Object Name -eq 'Broken'
         $broken.Valid | Should -BeFalse
         ($broken.Problems -join ' ') | Should -Match 'area.name'
-        ($broken.Problems -join ' ') | Should -Match 'Teams'
+        ($broken.Problems -join ' ') | Should -Match "Unknown connection 'Nope'"
         ($broken.Problems -join ' ') | Should -Match 'task.ps1 is missing'
     }
     It 'fills defaults' {

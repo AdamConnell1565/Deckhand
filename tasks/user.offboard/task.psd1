@@ -1,7 +1,7 @@
 @{
     Id          = 'user.offboard'
     Name        = 'Offboard user'
-    Version     = '1.0.0'
+    Version     = '1.1.0'
     Category    = 'Users'
     Kind        = 'action'
     Phase       = 1
@@ -9,7 +9,7 @@
     Target      = 'User'
     Destructive = $true
     Connections = @('Graph', 'Exchange')
-    GraphScopes = @('User.ReadWrite.All', 'UserAuthenticationMethod.ReadWrite.All', 'Group.ReadWrite.All', 'Directory.Read.All', 'Organization.Read.All')
+    GraphScopes = @('User.ReadWrite.All', 'UserAuthenticationMethod.ReadWrite.All', 'Group.ReadWrite.All', 'Directory.Read.All', 'Organization.Read.All', 'RoleManagement.Read.Directory', 'Sites.Read.All', 'DeviceManagementManagedDevices.Read.All', 'DeviceManagementManagedDevices.PrivilegedOperations.All')
     Roles       = @('User Administrator', 'Exchange Administrator', 'Exchange Recipient Administrator', 'License Administrator', 'Privileged Authentication Administrator')
     Keywords    = @('offboard', 'leaver', 'leaving', 'disable', 'starter-leaver')
     Profile     = 'offboarding'

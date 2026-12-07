@@ -72,6 +72,15 @@ Describe 'user.offboard' {
         Mock Add-MailboxPermission { $script:calls.Add("Add-MailboxPermission $User") }
         Mock Set-MailboxAutoReplyConfiguration { $script:calls.Add('Set-MailboxAutoReplyConfiguration') }
         Mock Start-Sleep { }
+        Mock Get-DeckhandUserDevice { @(
+            [ordered]@{ id = 'd1'; deviceName = 'JANE-LAPTOP'; model = 'Dell XPS'; os = 'Windows 11'; owner = 'Company'; lastCheckIn = '2026-12-01 09:00 UTC'; IntuneManaged = $true }
+            [ordered]@{ id = 'd2'; deviceName = 'Jane iPhone'; model = 'Apple iPhone'; os = 'iOS 18'; owner = 'Personal'; lastCheckIn = '2026-12-06 18:00 UTC'; IntuneManaged = $true }
+            [ordered]@{ id = 'd3'; deviceName = 'Old Android'; model = ''; os = 'Android'; owner = 'Unknown'; lastCheckIn = 'Never'; IntuneManaged = $false }) }
+        Mock Get-DeckhandSharePointAdminUrl { 'https://contoso-admin.sharepoint.com' }
+        Mock Connect-DeckhandSharePoint { $script:calls.Add('Connect SharePoint') }
+        Mock Get-DeckhandOneDriveSite { @{ Url = 'https://contoso-my.sharepoint.com/personal/jane_contoso_com' } }
+        Mock Set-DeckhandOneDriveAdmin { $script:calls.Add("OneDrive admin $UserPrincipalName"); "$UserPrincipalName can open it at $SiteUrl" }
+        Mock Disconnect-SPOService { }
         Mock Get-DeckhandAuthMethod { @(
             @{ Id = 'a1'; Label = 'Microsoft Authenticator (iPhone)'; Removable = $true; IsDefault = $true; Path = '/v1.0/users/u1/authentication/microsoftAuthenticatorMethods/a1' }
             @{ Id = 'p1'; Label = 'Phone (mobile, ending 123)'; Removable = $true; IsDefault = $false; Path = '/v1.0/users/u1/authentication/phoneMethods/p1' }) }
@@ -81,7 +90,7 @@ Describe 'user.offboard' {
     Context 'Preflight' {
         It 'lists the steps in Adam''s order' {
             $pre = Invoke-Preflight -Context (New-OffboardContext)
-            $pre.Steps.id | Should -Be @('blockSignIn', 'resetPassword', 'revokeSessions', 'removeMfa', 'convertToShared', 'verifyShared', 'removeLicences', 'mailGroups', 'managerAccess', 'autoReply', 'hideFromGal', 'forwardMail', 'finalCheck')
+            $pre.Steps.id | Should -Be @('blockSignIn', 'resetPassword', 'revokeSessions', 'removeMfa', 'convertToShared', 'verifyShared', 'removeLicences', 'mailGroups', 'retireDevices', 'managerAccess', 'autoReply', 'hideFromGal', 'forwardMail', 'oneDriveHandover', 'finalCheck')
         }
         It 'never changes anything' {
             Invoke-Preflight -Context (New-OffboardContext) | Out-Null
@@ -188,6 +197,53 @@ Describe 'user.offboard' {
             Invoke-Both (New-OffboardContext) { param($steps) (Step $steps 'removeMfa').enabled = $true } | Out-Null
             $dels = @($script:calls | Where-Object { $_ -like 'DELETE*authentication*' })
             $dels | Should -Be @('DELETE /v1.0/users/u1/authentication/phoneMethods/p1', 'DELETE /v1.0/users/u1/authentication/microsoftAuthenticatorMethods/a1')
+        }
+        It 'retires only ticked Intune devices, never ActiveSync-only ones, and is off by default' {
+            $s = (Invoke-Preflight -Context (New-OffboardContext)).Steps
+            $r = Step $s 'retireDevices'
+            $r.enabled | Should -BeFalse
+            @($r.choices | Where-Object Selected).Count | Should -Be 0
+            ($r.choices | Where-Object Id -eq 'd3').Locked | Should -BeTrue
+            $res = Invoke-Both (New-OffboardContext) { param($steps) $x = Step $steps 'retireDevices'; $x.enabled = $true; foreach ($c in $x.choices) { $c.Selected = $true } }
+            $script:calls | Should -Contain 'POST /v1.0/deviceManagement/managedDevices/d1/retire'
+            $script:calls | Should -Contain 'POST /v1.0/deviceManagement/managedDevices/d2/retire'
+            $script:calls | Should -Not -Contain 'POST /v1.0/deviceManagement/managedDevices/d3/retire'
+            $res.id | Should -Contain 'retireDevices:d1'
+        }
+        It 'skips device retire when Intune cannot be read' {
+            Mock Get-DeckhandUserDevice { throw 'Forbidden' }
+            (Step (Invoke-Preflight -Context (New-OffboardContext)).Steps 'retireDevices').state | Should -Be 'skipped'
+        }
+        It 'hands the OneDrive to the manager only when ticked' {
+            $s = (Invoke-Preflight -Context (New-OffboardContext)).Steps
+            (Step $s 'oneDriveHandover').enabled | Should -BeFalse
+            (Step $s 'oneDriveHandover').requiredRoles | Should -Be @('SharePoint Administrator')
+            $r = Invoke-Both (New-OffboardContext) { param($steps) (Step $steps 'oneDriveHandover').enabled = $true }
+            ($r | Where-Object id -eq 'oneDriveHandover').status | Should -Be 'done'
+            $script:calls | Should -Contain 'OneDrive admin bob@contoso.com'
+            Should -Invoke Disconnect-SPOService -Times 1
+        }
+        It 'reports a user with no OneDrive as skipped' {
+            Mock Get-DeckhandOneDriveSite { $null }
+            $r = Invoke-Both (New-OffboardContext) { param($steps) (Step $steps 'oneDriveHandover').enabled = $true }
+            ($r | Where-Object id -eq 'oneDriveHandover').status | Should -Be 'skipped'
+        }
+        It 'prints on-prem AD steps for a synced user when ticked' {
+            Set-Scenario -Synced $true
+            $script:groups[1].Synced = $true; $script:groups[1].Changeable = $false
+            $s = (Invoke-Preflight -Context (New-OffboardContext)).Steps
+            (Step $s 'onPremScript').enabled | Should -BeFalse
+            $r = Invoke-Both (New-OffboardContext) { param($steps) (Step $steps 'onPremScript').enabled = $true }
+            $o = $r | Where-Object id -eq 'onPremScript'
+            $o.block | Should -Match 'Disable-ADAccount'
+            $o.block | Should -Match 'Set-ADAccountPassword'
+            $o.block | Should -Match 'All Staff'
+            $text = Format-DeckhandResult -Run @{ TaskName = 'Offboard user'; TenantName = 'Contoso'; Steps = @($r) }
+            $text | Should -Match "(?m)^On-prem AD steps:\r?$"
+            $text | Should -Match '(?m)^Disable-ADAccount'
+        }
+        It 'has no on-prem step for a cloud-only user' {
+            (Invoke-Preflight -Context (New-OffboardContext)).Steps.id | Should -Not -Contain 'onPremScript'
         }
         It 'runs the optional extras when ticked' {
             $r = Invoke-Both (New-OffboardContext -Parameters @{ ForwardTo = 'bob@contoso.com' }) { param($steps) foreach ($id in 'managerAccess', 'autoReply', 'hideFromGal') { (Step $steps $id).enabled = $true } }

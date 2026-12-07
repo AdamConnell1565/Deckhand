@@ -29,7 +29,7 @@ function Invoke-Preflight {
     $limitGB = [double]($Context.Settings.ShareMailboxLimitGB ?? 50)
 
     Write-DeckhandStatus -Message 'Reading the user'
-    $u = Invoke-DeckhandGraph -Uri "/v1.0/users/$uid`?`$select=id,displayName,userPrincipalName,mail,jobTitle,accountEnabled,onPremisesSyncEnabled&`$expand=manager(`$select=id,displayName,userPrincipalName,mail)"
+    $u = Invoke-DeckhandGraph -Uri "/v1.0/users/$uid`?`$select=id,displayName,userPrincipalName,mail,jobTitle,accountEnabled,onPremisesSyncEnabled,onPremisesSamAccountName,onPremisesUserPrincipalName&`$expand=manager(`$select=id,displayName,userPrincipalName,mail)"
     $upn = $u.userPrincipalName
     $synced = [bool]$u.onPremisesSyncEnabled
     $manager = $u.manager
@@ -44,6 +44,8 @@ function Invoke-Preflight {
     $adminRoles = @(Get-DeckhandUserAdminRole -UserId $uid)
     $groups = @(Get-DeckhandUserMailGroup -UserId $uid)
 
+    $devices = $null
+    try { $devices = @(Get-DeckhandUserDevice -UserId $uid) } catch { $devices = $null }   # no Intune, or no permission
     $mfa = $null
     try { $mfa = @(Get-DeckhandAuthMethod -UserId $uid | Where-Object { $_.Removable }) } catch { $mfa = $null }
 
@@ -51,7 +53,7 @@ function Invoke-Preflight {
     $mbx = Get-DeckhandMailboxInfo -Identity $upn
     $safe = Test-DeckhandSharedMailboxSafe -Mailbox $mbx -LimitGB $limitGB -BeforeConversion
 
-    $Context.State = @{ User = $u; Upn = $upn; Synced = $synced; Manager = $manager; Licences = $licences; Groups = $groups; Mailbox = $mbx; AdminRoles = $adminRoles; Mfa = $mfa }
+    $Context.State = @{ User = $u; Upn = $upn; Synced = $synced; Manager = $manager; Licences = $licences; Groups = $groups; Mailbox = $mbx; AdminRoles = $adminRoles; Mfa = $mfa; Devices = $devices }
     $roles = Get-OffboardRoles -IsAdmin ($adminRoles.Count -gt 0)
 
     # Card
@@ -76,7 +78,7 @@ function Invoke-Preflight {
 
     # Steps
     $steps = [Collections.Generic.List[object]]::new()
-    $default = { param($k) if ($want.ContainsKey($k)) { [bool]$want[$k] } else { $k -notin 'removeMfa', 'managerAccess', 'autoReply', 'hideFromGal', 'forwardMail' } }
+    $default = { param($k) if ($want.ContainsKey($k)) { [bool]$want[$k] } else { $k -notin 'removeMfa', 'managerAccess', 'autoReply', 'hideFromGal', 'forwardMail', 'retireDevices', 'oneDriveHandover', 'onPremScript' } }
 
     $steps.Add($(if ($synced) { New-DeckhandStep -Id blockSignIn -Title 'Block sign-in' -State onPrem -Reason 'Synced account: disable it in on-prem AD' }
         elseif (-not $u.accountEnabled) { New-DeckhandStep -Id blockSignIn -Title 'Block sign-in' -State skipped -Reason 'Sign-in is already blocked' }
@@ -135,6 +137,20 @@ function Invoke-Preflight {
             New-DeckhandStep -Id mailGroups -Title 'Remove from mail groups' -State $st -Enabled ((& $default 'mailGroups') -and $gRule -ne 'keepAll') -RequiredRoles $roles.Groups -Choices $gChoices -Reason $(if ($gRule -eq 'ask') { 'Tick the groups to leave, or use Tick all' } else { '' }) -Undo 'Add the user back to the groups' -ProfileSource "$($prof.sources.mailGroups ?? 'MSP default'): $gRule"
         }))
 
+    # Intune devices (optional, off by default): retire removes company data and management; personal data stays.
+    $steps.Add($(if ($null -eq $devices) { New-DeckhandStep -Id retireDevices -Title 'Retire Intune devices' -State skipped -Reason 'Intune devices could not be read (no Intune, or no permission)' }
+        elseif (-not $devices.Count) { New-DeckhandStep -Id retireDevices -Title 'Retire Intune devices' -State skipped -Reason 'No Intune devices' }
+        else {
+            $dupes = @($devices | Group-Object { $_.deviceName } | Where-Object Count -gt 1 | ForEach-Object Name)
+            $dChoices = @(foreach ($d in $devices) {
+                $note = "$($d.model), $($d.os), $($d.owner.ToLower()), last check-in $($d.lastCheckIn)"
+                $locked = -not $d.IntuneManaged -or $d.deviceName -in $dupes
+                if (-not $d.IntuneManaged) { $note += '; Exchange ActiveSync only, not Intune' } elseif ($d.deviceName -in $dupes) { $note += '; duplicate name, use the Intune portal' }
+                [ordered]@{ Id = $d.id; Label = $d.deviceName; Selected = $false; Locked = $locked; Note = $note }
+            })
+            New-DeckhandStep -Id retireDevices -Title 'Retire Intune devices' -State ask -Enabled (& $default 'retireDevices') -RequiredRoles 'Intune Administrator' -Choices $dChoices -Reason 'Tick each device to retire. Cannot be undone: the device must be enrolled again' -Undo 'Cannot be undone: enrol the device again' -ProfileSource $src
+        }))
+
     # Optional extras (off by default)
     $noMbx = -not $mbx.Exists -or $mbx.Error
     $steps.Add($(if ($noMbx) { New-DeckhandStep -Id managerAccess -Title 'Give the manager Full Access' -State skipped -Reason 'No mailbox' }
@@ -158,6 +174,13 @@ function Invoke-Preflight {
             $detail = "Forward to $fwd and keep a copy" + $(if ($external) { '. WARNING: external address; outbound spam policy may block it' } else { '' })
             New-DeckhandStep -Id forwardMail -Title "Forward mail to $fwd" -Enabled $true -RequiredRoles $roles.Exchange -Detail $detail -Undo 'Clear forwarding on the mailbox'
         }))
+
+    $steps.Add($(if (-not $manager) { New-DeckhandStep -Id oneDriveHandover -Title 'Give the manager the OneDrive' -State skipped -Reason 'No manager set in Entra (use OneDrive handover to pick someone)' }
+        else { New-DeckhandStep -Id oneDriveHandover -Title "Give $($manager.displayName) the OneDrive" -Enabled (& $default 'oneDriveHandover') -RequiredRoles 'SharePoint Administrator' -Detail 'Makes them a site admin of the OneDrive (connects to SharePoint when it runs)' -Undo 'Run OneDrive handover with Remove access' -ProfileSource $src }))
+
+    if ($synced) {
+        $steps.Add((New-DeckhandStep -Id onPremScript -Title 'Print the on-prem AD steps' -Enabled (& $default 'onPremScript') -Detail 'PowerShell to run on a domain controller for the steps marked "do on-prem"; read-only here' -ProfileSource $src))
+    }
 
     $steps.Add((New-DeckhandStep -Id finalCheck -Title 'Final check' -Detail 'Re-reads the account, mailbox, licences and groups and flags anything that does not match'))
 
@@ -295,6 +318,23 @@ function Invoke-Task {
         }
     }
 
+    if (& $on 'retireDevices') {
+        $picked = @($byId['retireDevices'].choices | Where-Object { $_.Selected -and -not $_.Locked } | ForEach-Object { $_.Id })
+        if ($picked.Count) {
+            # Fresh read: only devices that still belong to this user and are Intune-managed.
+            $now = @(Get-DeckhandUserDevice -UserId $uid | Where-Object { $_.IntuneManaged -and $picked -contains $_.id })
+            foreach ($d in $now) {
+                Invoke-DeckhandStep -Id "retireDevices:$($d.id)" -Title "Retire $($d.deviceName)" -Undo 'Cannot be undone: enrol the device again' -Action {
+                    Invoke-DeckhandGraph -Method POST -Uri "/v1.0/deviceManagement/managedDevices/$($d.id)/retire" | Out-Null
+                    'Retire sent; it completes next time the device checks in'
+                }
+            }
+            foreach ($id in @($picked | Where-Object { $now.id -notcontains $_ })) {
+                New-DeckhandStepResult -Id "retireDevices:$id" -Title 'Retire device' -Status skipped -Message 'No longer one of this user''s Intune devices'
+            }
+        }
+    }
+
     if (& $on 'managerAccess') {
         $m = $st.Manager
         Invoke-DeckhandStep -Id managerAccess -Title "Give $($m.displayName) Full Access" -Undo 'Remove the Full Access permission' -Action {
@@ -324,6 +364,31 @@ function Invoke-Task {
             Set-Mailbox -Identity $upn -ForwardingSmtpAddress "smtp:$fwd" -DeliverToMailboxAndForward $true -ErrorAction Stop
             'Forwarding on, keeping a copy in the mailbox'
         }
+    }
+
+    if (& $on 'oneDriveHandover') {
+        $m = $st.Manager
+        Invoke-DeckhandStep -Id oneDriveHandover -Title "Give $($m.displayName) the OneDrive" -Undo 'Run OneDrive handover with Remove access' -Action {
+            Write-DeckhandStatus -Message 'Connecting to SharePoint Online'
+            $adminUrl = Get-DeckhandSharePointAdminUrl -InitialDomain $Context.Tenant.InitialDomain
+            Connect-DeckhandSharePoint -AdminUrl $adminUrl -TenantId $Context.Tenant.TenantId
+            try {
+                $site = Get-DeckhandOneDriveSite -UserPrincipalName $upn
+                if (-not $site) { return @{ Status = 'skipped'; Message = 'The user has no OneDrive (never opened, or already deleted)' } }
+                Set-DeckhandOneDriveAdmin -SiteUrl $site.Url -UserPrincipalName ($m.userPrincipalName)
+            } finally { try { Disconnect-SPOService -ErrorAction SilentlyContinue | Out-Null } catch { } }
+        }
+    }
+
+    if (& $on 'onPremScript') {
+        $actions = @('Sync')
+        if ($byId['blockSignIn'].state -eq 'onPrem') { $actions += 'Disable' }
+        if ($byId['resetPassword'].state -eq 'onPrem') { $actions += 'ResetPassword' }
+        if ($Context.Profile.steps -and $Context.Profile.steps.hideFromGal) { $actions += 'HideFromGal' }
+        $syncedGroups = @($st.Groups | Where-Object { $_.Synced } | ForEach-Object { @{ displayName = $_.Name; onPremisesSamAccountName = '' } })
+        if ($byId['mailGroups'] -and $byId['mailGroups'].enabled -and $syncedGroups.Count) { $actions += 'RemoveGroups' }
+        $script = New-DeckhandOnPremScript -User $st.User -Actions $actions -Groups $syncedGroups
+        New-DeckhandStepResult -Id onPremScript -Title 'On-prem AD steps' -Status done -Message 'Run the lines below on a domain controller' -Block $script
     }
 
     if (& $on 'finalCheck') {

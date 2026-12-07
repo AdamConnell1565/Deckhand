@@ -12,7 +12,10 @@
     "managerAccess": false,
     "autoReply": false,
     "hideFromGal": false,
-    "forwardMail": false
+    "forwardMail": false,
+    "retireDevices": false,
+    "oneDriveHandover": false,
+    "onPremScript": false
   },
   "autoReplyMessage": "{name} no longer works at {company}. Please contact {manager} instead.",
   "convertTimeoutSeconds": 300

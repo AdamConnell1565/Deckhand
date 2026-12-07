@@ -20,6 +20,23 @@ Follow [setup.md](setup.md) section 1: register the **Deckhand** app (multi-tena
 redirect `http://localhost`, no secret) with the delegated scopes listed there, and grant consent in the
 partner tenant. Note the **Application (client) ID** and your **partner tenant ID**.
 
+### Scopes and GDAP roles for the newer tasks
+
+The app registration needs every scope in [setup.md](setup.md) (the list there is checked by the tests).
+The Phase 4 tasks and the optional offboarding steps added these:
+
+| Feature | Graph scopes (delegated) | Other connection | GDAP role needed in the client |
+|---|---|---|---|
+| Intune devices: list, retire, wipe; offboarding "Retire Intune devices" | `DeviceManagementManagedDevices.Read.All`, `DeviceManagementManagedDevices.PrivilegedOperations.All` | none | Intune Administrator |
+| OneDrive handover; offboarding "Give the manager the OneDrive" | `Sites.Read.All` | SharePoint Online Management Shell (installed by setup; no consent needed) | SharePoint Administrator |
+| On-prem AD steps; offboarding "Print the on-prem AD steps" | `User.ReadWrite.All`, `Directory.Read.All` (already there) | none; it only prints PowerShell for you to run on a DC | Global Reader is enough |
+| Teams phone numbers | none | MicrosoftTeams module (installed by setup) | Teams Administrator |
+
+All three offboarding additions are **off by default**. Tick them on the step list, or switch them on for a
+client in its offboarding profile (`retireDevices`, `oneDriveHandover`, `onPremScript`). If you don't hold
+the role in a client, the step shows as "not permitted by your GDAP roles" and the rest of the offboarding
+still runs.
+
 ## 3. Start Deckhand
 
 1. Start **Deckhand** from the shortcut. A minimised PowerShell window starts the server, and an Edge

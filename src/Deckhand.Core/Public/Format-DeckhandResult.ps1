@@ -59,5 +59,12 @@ function Format-DeckhandResult {
     $summary = foreach ($k in $counts.Keys) { if ($counts[$k]) { "$($counts[$k]) $k" } }
     if (-not $summary) { $summary = 'no steps ran' }
     $lines.Add('Result: ' + ($summary -join ', '))
+    foreach ($s in @($Run.Steps)) {
+        if ($s -and $s.block) {
+            $lines.Add('')
+            $lines.Add("$($s.title):")
+            foreach ($l in ([string]$s.block -split "`r?`n")) { $lines.Add($l) }
+        }
+    }
     $lines -join [Environment]::NewLine
 }

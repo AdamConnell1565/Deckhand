@@ -43,6 +43,7 @@ function Invoke-DeckhandWorkerHost {
         Tech       = $req.tech
         Ticket     = $req.ticket
         Steps      = @()
+        State      = @{}   # Invoke-Preflight can leave data here for Invoke-Task (same run only)
         Settings   = Get-DeckhandSetting
     }
 

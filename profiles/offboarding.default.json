@@ -1,0 +1,18 @@
+{
+  "licenceRule": "removeAfterConversion",
+  "mailGroups": "ask",
+  "steps": {
+    "blockSignIn": true,
+    "resetPassword": true,
+    "revokeSessions": true,
+    "convertToShared": true,
+    "removeLicences": true,
+    "mailGroups": true,
+    "managerAccess": false,
+    "autoReply": false,
+    "hideFromGal": false,
+    "forwardMail": false
+  },
+  "autoReplyMessage": "{name} no longer works at {company}. Please contact {manager} instead.",
+  "convertTimeoutSeconds": 300
+}

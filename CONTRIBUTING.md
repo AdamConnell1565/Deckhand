@@ -156,7 +156,9 @@ Describe 'user.reset-password' {
 }
 ```
 
-Mock `Invoke-DeckhandGraph` (not `Invoke-MgGraphRequest`) in task tests, and use `-ParameterFilter { $Uri -like '*...*' }`
+Inside a mock, parameters left at their default are empty: `Invoke-DeckhandGraph`'s `$Method` is `''` for a GET.
+Mock `Invoke-DeckhandGraph` (not `Invoke-MgGraphRequest`) in task tests, and mock the `Deckhand.M365` helpers your
+task calls (e.g. `Get-DeckhandUserLicense`) rather than the Graph calls inside them, and use `-ParameterFilter { $Uri -like '*...*' }`
 to answer different calls. For end-to-end tests of the host with your task, see `tests/Worker/Worker.Tests.ps1`.
 
 Run tests: `./tools/Invoke-Tests.ps1` (all) or `./tools/Invoke-Tests.ps1 -Path tests/Tasks/<file>`.

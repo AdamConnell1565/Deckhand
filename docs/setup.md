@@ -11,15 +11,16 @@ Entra admin centre > App registrations > New registration:
 - Redirect URI: platform **Public client/native (mobile & desktop)**, value `http://localhost`
 - Authentication > Advanced settings > **Allow public client flows: Yes**. No client secret or certificate.
 
-API permissions (all **Delegated**, Microsoft Graph). Adding scopes later means re-consenting every client,
-so add the Phase 3 ones now:
+API permissions (all **Delegated**, Microsoft Graph). The source of truth is `config/graph-scopes.psd1`;
+a test fails if a task asks for a scope that isn't there or this table misses one. Adding scopes later means
+re-consenting every client, so all phases are listed now:
 
-| Phase | Scopes |
+| Used for | Scopes |
 |---|---|
 | Partner tenant (client list) | `DelegatedAdminRelationship.Read.All`, `GroupMember.Read.All`, `User.Read` |
-| 1 (daily tasks) | `User.ReadWrite.All`, `UserAuthenticationMethod.ReadWrite.All`, `Group.ReadWrite.All`, `Organization.Read.All`, `Directory.Read.All`, `RoleManagement.Read.Directory` |
-| 2 | `Sites.Read.All` (SharePoint access lookups) |
-| 3 (checks, reports) | `AuditLog.Read.All`, `Policy.Read.All`, `SecurityEvents.Read.All`, `IdentityRiskyUser.Read.All`, `Reports.Read.All`, `DelegatedPermissionGrant.Read.All`, `Application.Read.All` |
+| Users, groups, licences (Phases 1-2) | `User.Read.All`, `User.ReadWrite.All`, `UserAuthenticationMethod.ReadWrite.All`, `Group.Read.All`, `Group.ReadWrite.All`, `GroupMember.ReadWrite.All`, `Directory.Read.All`, `Organization.Read.All`, `Domain.Read.All`, `RoleManagement.Read.Directory` |
+| SharePoint access (Phase 2) | `Sites.Read.All` |
+| Checks and reports (Phase 3) | `AuditLog.Read.All`, `Policy.Read.All`, `SecurityEvents.Read.All`, `IdentityRiskyUser.Read.All`, `Reports.Read.All`, `DelegatedPermissionGrant.Read.All`, `Application.Read.All` |
 
 Grant admin consent in the partner tenant.
 

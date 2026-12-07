@@ -29,6 +29,21 @@ $script:ExternalCommands = @(
     'Get-AcceptedDomain'
 )
 
+$script:StubParameters = @(
+    # Graph
+    'TenantId', 'Scopes', 'ClientId', 'ContextScope', 'Method', 'Uri', 'Body', 'OutputType', 'Headers', 'ContentType'
+    # Exchange connection
+    'DelegatedOrganization', 'UserPrincipalName', 'ShowBanner'
+    # Exchange common
+    'Identity', 'Type', 'User', 'Member', 'Members', 'Links', 'LinkType', 'Trustee', 'AccessRights', 'InheritanceType', 'AutoMapping'
+    'Name', 'DisplayName', 'Alias', 'PrimarySmtpAddress', 'EmailAddresses', 'MicrosoftOnlineServicesID', 'ResultSize', 'Filter', 'RecipientTypeDetails'
+    'Properties', 'PropertySets', 'HiddenFromAddressListsEnabled', 'ForwardingSmtpAddress', 'ForwardingAddress', 'DeliverToMailboxAndForward'
+    'GrantSendOnBehalfTo', 'MessageCopyForSentAsEnabled', 'MessageCopyForSendOnBehalfEnabled'
+    'AutoReplyState', 'InternalMessage', 'ExternalMessage', 'ExternalAudience', 'StartTime', 'EndTime'
+    'FolderScope', 'IncludeOldestAndNewestItems'
+)
+$script:StubSwitches = @('NoWelcome', 'DisableWAM', 'Shared', 'BypassSecurityGroupManagerCheck', 'Force', 'Archive', 'IncludeInactiveMailbox', 'SendAs', 'SendOnBehalf')
+
 function Initialize-DeckhandTest {
     <#
     .SYNOPSIS
@@ -40,10 +55,14 @@ function Initialize-DeckhandTest {
     New-Item -ItemType Directory -Path $env:DECKHAND_DATA -Force | Out-Null
     if ($TasksPath) { $env:DECKHAND_TASKS = $TasksPath } else { Remove-Item Env:DECKHAND_TASKS -ErrorAction SilentlyContinue }
 
+    # Stand-ins declare the parameters Deckhand uses, so a Mock body can read them ($Identity, $Type, ...).
+    # Anything else lands in $Rest. Add a name to $script:StubParameters / $script:StubSwitches if you need it.
+    $paramText = (@($script:StubParameters | ForEach-Object { "[object]`$$_" }) + @($script:StubSwitches | ForEach-Object { "[switch]`$$_" }) +
+        '[Parameter(ValueFromRemainingArguments)][object[]]$Rest') -join ', '
     foreach ($name in $script:ExternalCommands) {
-        if (-not (Get-Command $name -ErrorAction SilentlyContinue)) {
+        if (-not (Get-Command $name -ErrorAction SilentlyContinue) -or (Get-Command $name).CommandType -eq 'Function') {
             $body = "throw 'Test called $name without mocking it.'"
-            Set-Item -Path "function:global:$name" -Value ([scriptblock]::Create("[CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]`$Rest) $body"))
+            Set-Item -Path "function:global:$name" -Value ([scriptblock]::Create("[CmdletBinding(SupportsShouldProcess)] param($paramText) $body"))
         }
     }
     foreach ($m in 'Deckhand.Core', 'Deckhand.M365', 'Deckhand.Worker', 'Deckhand.Web') {
@@ -80,7 +99,7 @@ function New-TestContext {
     @{
         RunId = 'test'; Mode = if ($DryRun) { 'dryrun' } else { 'execute' }; DryRun = [bool]$DryRun
         Task = @{}; Tenant = $Tenant; Target = $Target; Parameters = $Parameters; Profile = $Profile
-        Tech = 'tech@msp.example'; Ticket = ''; Steps = $Steps; Settings = (Get-DeckhandSetting)
+        Tech = 'tech@msp.example'; Ticket = ''; Steps = $Steps; State = @{}; Settings = (Get-DeckhandSetting)
     }
 }
 

@@ -25,7 +25,7 @@ BeforeAll {
         Mock Get-Recipient { throw "Couldn't find object" } -ParameterFilter { $Identity -ne 'bob@contoso.com' }
     }
 }
-AfterAll { Remove-DeckhandTestData }
+AfterAll { Restore-ExchangeStandIn; Remove-DeckhandTestData }
 
 Describe 'mailbox.forwarding preflight' {
     It 'sets internal forwarding without an external warning' {

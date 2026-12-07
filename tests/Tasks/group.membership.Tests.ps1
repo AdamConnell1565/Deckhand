@@ -16,7 +16,7 @@ BeforeAll {
     $script:Dyn = New-Grp -Id 'g-dyn' -Name 'Dynamic' -Types 'DynamicMembership'
     $script:OnPrem = New-Grp -Id 'g-prem' -Name 'File Share' -Synced $true
 }
-AfterAll { Remove-DeckhandTestData }
+AfterAll { Restore-ExchangeStandIn; Remove-DeckhandTestData }
 
 Describe 'group.membership preflight' {
     BeforeEach {

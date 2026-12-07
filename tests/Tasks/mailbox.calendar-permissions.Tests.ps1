@@ -23,7 +23,7 @@ BeforeAll {
         Mock Get-Recipient { throw "Couldn't find object" } -ParameterFilter { $Identity -like 'ghost*' }
     }
 }
-AfterAll { Remove-DeckhandTestData }
+AfterAll { Restore-ExchangeStandIn; Remove-DeckhandTestData }
 
 Describe 'mailbox.calendar-permissions preflight' {
     BeforeEach { Mock-Calendar }

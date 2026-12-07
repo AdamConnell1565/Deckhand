@@ -8,7 +8,7 @@ BeforeAll {
     Set-ExchangeStandIn 'Get-MailboxRegionalConfiguration' 'Identity'
     $script:NextYear = [DateTime]::Now.Year + 1
 }
-AfterAll { Remove-DeckhandTestData }
+AfterAll { Restore-ExchangeStandIn; Remove-DeckhandTestData }
 
 Describe 'mailbox.auto-reply helpers' {
     It 'parses UK and ISO dates as local time and returns UTC' {

@@ -72,13 +72,16 @@ Describe 'user.offboard' {
         Mock Add-MailboxPermission { $script:calls.Add("Add-MailboxPermission $User") }
         Mock Set-MailboxAutoReplyConfiguration { $script:calls.Add('Set-MailboxAutoReplyConfiguration') }
         Mock Start-Sleep { }
+        Mock Get-DeckhandAuthMethod { @(
+            @{ Id = 'a1'; Label = 'Microsoft Authenticator (iPhone)'; Removable = $true; IsDefault = $true; Path = '/v1.0/users/u1/authentication/microsoftAuthenticatorMethods/a1' }
+            @{ Id = 'p1'; Label = 'Phone (mobile, ending 123)'; Removable = $true; IsDefault = $false; Path = '/v1.0/users/u1/authentication/phoneMethods/p1' }) }
         Mock Write-DeckhandStatus { }
     }
 
     Context 'Preflight' {
         It 'lists the steps in Adam''s order' {
             $pre = Invoke-Preflight -Context (New-OffboardContext)
-            $pre.Steps.id | Should -Be @('blockSignIn', 'resetPassword', 'revokeSessions', 'convertToShared', 'verifyShared', 'removeLicences', 'mailGroups', 'managerAccess', 'autoReply', 'hideFromGal', 'forwardMail', 'finalCheck')
+            $pre.Steps.id | Should -Be @('blockSignIn', 'resetPassword', 'revokeSessions', 'removeMfa', 'convertToShared', 'verifyShared', 'removeLicences', 'mailGroups', 'managerAccess', 'autoReply', 'hideFromGal', 'forwardMail', 'finalCheck')
         }
         It 'never changes anything' {
             Invoke-Preflight -Context (New-OffboardContext) | Out-Null
@@ -178,6 +181,13 @@ Describe 'user.offboard' {
             $pw = ($r | Where-Object id -eq 'resetPassword').secret.value
             $pw.Length | Should -BeGreaterOrEqual 12
             Should -Invoke Invoke-DeckhandGraph -ParameterFilter { $Method -eq 'PATCH' -and $Body.passwordProfile.forceChangePasswordNextSignIn -eq $true }
+        }
+        It 'removes MFA methods only when ticked, default method last' {
+            $s = (Invoke-Preflight -Context (New-OffboardContext)).Steps
+            (Step $s 'removeMfa').enabled | Should -BeFalse
+            Invoke-Both (New-OffboardContext) { param($steps) (Step $steps 'removeMfa').enabled = $true } | Out-Null
+            $dels = @($script:calls | Where-Object { $_ -like 'DELETE*authentication*' })
+            $dels | Should -Be @('DELETE /v1.0/users/u1/authentication/phoneMethods/p1', 'DELETE /v1.0/users/u1/authentication/microsoftAuthenticatorMethods/a1')
         }
         It 'runs the optional extras when ticked' {
             $r = Invoke-Both (New-OffboardContext -Parameters @{ ForwardTo = 'bob@contoso.com' }) { param($steps) foreach ($id in 'managerAccess', 'autoReply', 'hideFromGal') { (Step $steps $id).enabled = $true } }

@@ -44,11 +44,14 @@ function Invoke-Preflight {
     $adminRoles = @(Get-DeckhandUserAdminRole -UserId $uid)
     $groups = @(Get-DeckhandUserMailGroup -UserId $uid)
 
+    $mfa = $null
+    try { $mfa = @(Get-DeckhandAuthMethod -UserId $uid | Where-Object { $_.Removable }) } catch { $mfa = $null }
+
     Write-DeckhandStatus -Message 'Reading the mailbox'
     $mbx = Get-DeckhandMailboxInfo -Identity $upn
     $safe = Test-DeckhandSharedMailboxSafe -Mailbox $mbx -LimitGB $limitGB -BeforeConversion
 
-    $Context.State = @{ User = $u; Upn = $upn; Synced = $synced; Manager = $manager; Licences = $licences; Groups = $groups; Mailbox = $mbx; AdminRoles = $adminRoles }
+    $Context.State = @{ User = $u; Upn = $upn; Synced = $synced; Manager = $manager; Licences = $licences; Groups = $groups; Mailbox = $mbx; AdminRoles = $adminRoles; Mfa = $mfa }
     $roles = Get-OffboardRoles -IsAdmin ($adminRoles.Count -gt 0)
 
     # Card
@@ -73,7 +76,7 @@ function Invoke-Preflight {
 
     # Steps
     $steps = [Collections.Generic.List[object]]::new()
-    $default = { param($k) if ($want.ContainsKey($k)) { [bool]$want[$k] } else { $true } }
+    $default = { param($k) if ($want.ContainsKey($k)) { [bool]$want[$k] } else { $k -notin 'removeMfa', 'managerAccess', 'autoReply', 'hideFromGal', 'forwardMail' } }
 
     $steps.Add($(if ($synced) { New-DeckhandStep -Id blockSignIn -Title 'Block sign-in' -State onPrem -Reason 'Synced account: disable it in on-prem AD' }
         elseif (-not $u.accountEnabled) { New-DeckhandStep -Id blockSignIn -Title 'Block sign-in' -State skipped -Reason 'Sign-in is already blocked' }
@@ -83,6 +86,14 @@ function Invoke-Preflight {
         else { New-DeckhandStep -Id resetPassword -Title 'Reset password' -Enabled (& $default 'resetPassword') -RequiredRoles $roles.Password -Detail 'Microsoft generates a temporary password; change required at next sign-in' -Undo 'Reset the password again and give it to the user' -ProfileSource $src }))
 
     $steps.Add((New-DeckhandStep -Id revokeSessions -Title 'Revoke all sessions' -Enabled (& $default 'revokeSessions') -RequiredRoles $roles.Block -Detail 'Signs the user out of every app and device' -ProfileSource $src))
+
+    $mfaRoles = Get-DeckhandAllowedRole -TargetRoles $adminRoles -Action AuthMethods
+    $steps.Add($(if ($null -eq $mfa) { New-DeckhandStep -Id removeMfa -Title 'Remove MFA methods' -State skipped -Reason 'MFA methods could not be read' }
+        elseif (-not $mfa.Count) { New-DeckhandStep -Id removeMfa -Title 'Remove MFA methods' -State skipped -Reason 'No MFA methods registered' }
+        else {
+            $mChoices = @(foreach ($m in $mfa) { [ordered]@{ Id = $m.Id; Label = $m.Label; Selected = $true; Locked = $false; Note = $(if ($m.IsDefault) { 'default' } else { '' }) } })
+            New-DeckhandStep -Id removeMfa -Title 'Remove MFA methods' -Enabled (& $default 'removeMfa') -RequiredRoles $mfaRoles -Choices $mChoices -Detail 'Stops an old phone or key being used to approve sign-ins' -Undo 'The user registers again at https://aka.ms/mysecurityinfo' -ProfileSource $src
+        }))
 
     $steps.Add($(if ($mbx.Error) { New-DeckhandStep -Id convertToShared -Title 'Convert to shared mailbox' -State blocked -Reason "Mailbox could not be read: $($mbx.Error)" }
         elseif (-not $mbx.Exists) { New-DeckhandStep -Id convertToShared -Title 'Convert to shared mailbox' -State skipped -Reason 'The user has no mailbox' }
@@ -207,6 +218,18 @@ function Invoke-Task {
         Invoke-DeckhandStep -Id revokeSessions -Title 'Revoke all sessions' -Action {
             Invoke-DeckhandGraph -Method POST -Uri "/v1.0/users/$uid/revokeSignInSessions" -Body @{} | Out-Null
             'Signed out everywhere (can take up to an hour for some apps)'
+        }
+    }
+
+    if (& $on 'removeMfa') {
+        $picked = @($byId['removeMfa'].choices | Where-Object Selected | ForEach-Object { $_.Id })
+        # Fresh read: paths come from Microsoft, never from the browser. Default method goes last.
+        $methods = @(Get-DeckhandAuthMethod -UserId $uid | Where-Object { $_.Removable -and $picked -contains $_.Id })
+        foreach ($m in @(@($methods | Where-Object { -not $_.IsDefault }) + @($methods | Where-Object { $_.IsDefault }))) {
+            Invoke-DeckhandStep -Id "removeMfa:$($m.Id)" -Title "Remove $($m.Label)" -Action {
+                Invoke-DeckhandGraph -Method DELETE -Uri $m.Path | Out-Null
+                'Removed'
+            }
         }
     }
 

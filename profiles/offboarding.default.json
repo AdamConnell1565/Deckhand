@@ -5,6 +5,7 @@
     "blockSignIn": true,
     "resetPassword": true,
     "revokeSessions": true,
+    "removeMfa": false,
     "convertToShared": true,
     "removeLicences": true,
     "mailGroups": true,

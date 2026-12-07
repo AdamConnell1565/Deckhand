@@ -26,6 +26,8 @@ $script:ExternalCommands = @(
     'Disable-InboxRule'
     'Get-HostedOutboundSpamFilterPolicy'
     'Get-MailboxRegionalConfiguration'
+=======
+    'Get-AcceptedDomain'
 )
 
 function Initialize-DeckhandTest {

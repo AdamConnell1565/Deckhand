@@ -58,9 +58,11 @@ function Start-DeckhandServer {
         Add-PodeEndpoint -Address 127.0.0.1 -Port $port -Protocol Http
 
         Add-PodeMiddleware -Name 'DeckhandGuard' -ScriptBlock {
-            $h = $WebEvent.Request.Headers
+            # Header names are case-insensitive; don't rely on the listener's table being so.
+            $h = @{}
+            foreach ($k in $WebEvent.Request.Headers.Keys) { $h[[string]$k] = [string]$WebEvent.Request.Headers[$k] }
             $why = Test-DeckhandRequest -Method $WebEvent.Method.ToUpperInvariant() -Path $WebEvent.Path `
-                -HostHeader ([string]$h['Host']) -CookieHeader ([string]$h['Cookie']) -CsrfHeader ([string]$h['X-Deckhand-Csrf']) `
+                -HostHeader $h['Host'] -CookieHeader $h['Cookie'] -CsrfHeader $h['X-Deckhand-Csrf'] `
                 -Port (Get-PodeState -Name Port) -SessionSecret (Get-PodeState -Name SessionSecret) -CsrfToken (Get-PodeState -Name CsrfToken)
             if ($why) {
                 Write-PodeTextResponse -Value $why -StatusCode 403

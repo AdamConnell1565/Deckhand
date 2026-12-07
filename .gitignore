@@ -1,0 +1,4 @@
+/modules/
+/runtime/
+*.tmp
+testResults.xml

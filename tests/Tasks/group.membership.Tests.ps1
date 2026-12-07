@@ -21,7 +21,8 @@ AfterAll { Restore-ExchangeStandIn; Remove-DeckhandTestData }
 Describe 'group.membership preflight' {
     BeforeEach {
         Mock Write-DeckhandStatus { }
-        Mock Invoke-DeckhandGraph { , @($script:DL) } -ParameterFilter { $Uri -like '*/memberOf/*' }
+        # -All returns one array object (leading comma), like the real helper
+        Mock Invoke-DeckhandGraph { , @($script:DL, $script:Sec) } -ParameterFilter { $Uri -like '*/memberOf/*' }
         Mock Invoke-DeckhandGraph {
             $f = [uri]::UnescapeDataString($Uri)
             $hit = foreach ($g in $script:M365, $script:DL, $script:Sec, $script:Dyn, $script:OnPrem) { if ($f -match [regex]::Escape("'$($g.displayName)'") -or ($g.mail -and $f -match [regex]::Escape("'$($g.mail)'"))) { $g } }
@@ -49,8 +50,10 @@ Describe 'group.membership preflight' {
 
     It 'lists every current group, unticked, when removing with no names' {
         $r = Invoke-Preflight -Context (New-TestContext -Parameters @{ Action = 'Remove from groups'; Groups = '' })
-        @($r.Steps).Count | Should -Be 1
+        @($r.Steps).Count | Should -Be 2
         $r.Steps[0].id | Should -Be 'remove:g-dl'
+        $r.Steps[1].id | Should -Be 'remove:g-sec'
+        $r.Card.Lines[0] | Should -Be 'Direct member of 2 groups'
         $r.Steps[0].enabled | Should -BeFalse
         $r.Steps[0].state | Should -Be 'ready'
     }

@@ -77,6 +77,8 @@ function Invoke-DeckhandApi {
                         description = $t.Description; target = $t.Target; destructive = [bool]$t.Destructive
                         parameters = @($t.Parameters); keywords = @($t.Keywords); roles = @($t.Roles)
                         valid = $t.Valid; problems = @($t.Problems); permitted = $permitted; phase = $t.Phase
+                        connections = @($t.Connections)
+                        sweep = $t.Kind -eq 'query' -and $t.TenantScope -ne 'Partner' -and $t.Target -in 'Tenant', 'AllTenants' -and $t.Category -in 'Security checks', 'Reports', 'Licences'
                     }
                 }
                 return & $ok @{ tasks = @($list) }
@@ -101,6 +103,16 @@ function Invoke-DeckhandApi {
                 $run = Start-DeckhandRun @params
                 return & $ok $run
             }
+            '^POST /sweeps$' {
+                $task = Get-DeckhandTask -Id ([string]$Body.taskId)
+                if (-not $task) { return & $bad 404 "No task '$($Body.taskId)'." }
+                $params = @{ TaskId = $task.Id; Tech = [string](Get-DeckhandSetting -Name LastTech); Ticket = [string]$Body.ticket }
+                if ($Body.parameters) { $params.Parameters = [hashtable]$Body.parameters }
+                $ids = @(@($Body.tenantIds) | Where-Object { $_ -match '^[0-9a-fA-F-]{36}$' })
+                if ($ids.Count) { $params.TenantIds = $ids }
+                try { $run = Start-DeckhandSweep @params } catch { return & $bad 400 $_.Exception.Message }
+                return & $ok $run
+            }
             '^GET /runs/([\w-]+)/events$' {
                 $runId = $Matches[1]
                 $after = [int]($Query.after ?? 0)
@@ -109,7 +121,12 @@ function Invoke-DeckhandApi {
                 return & $ok @{ status = (Get-DeckhandRunStatus -RunId $runId); events = $events }
             }
             '^GET /runs/([\w-]+)/text$' {
-                $text = Get-DeckhandRunText -RunId $Matches[1] -IncludeSecrets:([string]$Query.secrets -eq '1')
+                $tp = @{ RunId = $Matches[1]; IncludeSecrets = ([string]$Query.secrets -eq '1') }
+                if ($Query.tenant) {
+                    if ([string]$Query.tenant -notmatch '^[0-9a-fA-F-]{36}$') { return & $bad 400 'Bad client id.' }
+                    $tp.TenantId = [string]$Query.tenant
+                }
+                $text = Get-DeckhandRunText @tp
                 return & $ok @{ text = $text }
             }
             '^POST /runs/([\w-]+)/stop$' {

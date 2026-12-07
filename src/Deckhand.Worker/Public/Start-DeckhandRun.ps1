@@ -57,16 +57,7 @@ function Start-DeckhandRun {
     Write-DeckhandJsonFile -Path (Join-Path $folder 'request.json') -InputObject $request
     New-Item -ItemType File -Path (Join-Path $folder 'events.jsonl') -Force | Out-Null
 
-    $psi = [Diagnostics.ProcessStartInfo]::new((Get-DeckhandPwshPath))
-    foreach ($a in '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot '..' 'worker.ps1'), '-RunFolder', $folder) { $psi.ArgumentList.Add($a) }
-    $psi.UseShellExecute = $false
-    $psi.CreateNoWindow = $true
-    $modules = Get-DeckhandPath -Kind Modules
-    $sep = [IO.Path]::PathSeparator
-    $psi.Environment['PSModulePath'] = if (Test-Path $modules) { "$modules$sep$($env:PSModulePath)" } else { $env:PSModulePath }
-    $psi.Environment['DECKHAND_DATA'] = Get-DeckhandPath -Kind Data
-    $psi.Environment['DECKHAND_APPROOT'] = Get-DeckhandPath -Kind AppRoot
-    $proc = [Diagnostics.Process]::Start($psi)
+    $proc = Start-DeckhandWorkerProcess -RunFolder $folder
 
     $info = [ordered]@{ runId = $runId; taskId = $TaskId; mode = $Mode; pid = $proc.Id; startedAt = $request.startedAt; tenantId = $Tenant.TenantId; tenantName = $Tenant.Name; target = $Target }
     Write-DeckhandJsonFile -Path (Join-Path $folder 'run.json') -InputObject $info

@@ -106,6 +106,27 @@ A **query** task defines `Invoke-Query` and returns `@{ Data = ...; Text = '...'
 engineer copies. `Data` is shown as a table (array of flat objects) or as sections
 (`@{ Sections = @(@{ Title = 'Mailbox'; Rows = @(@{ Label = 'Size'; Value = '12 GB' }) }) }`).
 
+### Running across all clients (sweeps)
+
+Every read-only `query` task in **Security checks**, **Reports** or **Licences** with `Target = 'Tenant'` gets a
+**Run for all clients** button. The sweep runs your `Invoke-Query` once per client, one client at a time, each in
+its own worker, and shows one text block per client (each can be copied on its own). Nothing extra is needed.
+
+`Target = 'AllTenants'` marks a task that only makes sense across all clients (e.g. `report.licence-sweep`):
+it is opened without picking a client and only offers the all-clients button. `Invoke-Query` is still written
+for one client. Optionally add `Invoke-SweepSummary`, called once at the end **without any sign-in**, to add a
+summary on top of the per-client blocks:
+
+```powershell
+function Invoke-SweepSummary {
+    param([hashtable]$Context)   # $Context.Results = @(@{ TenantId; Name; Status = completed|failed|skipped; Text; Data; Error })
+    @{ Text = '37 spare licences across 12 clients'; Data = @(...) }
+}
+```
+
+Clients where your cached GDAP roles don't include any of the task's `Roles` are skipped. A client that takes
+longer than 15 minutes (usually a sign-in window nobody answered) is stopped and marked failed.
+
 ### What the host does for you (don't repeat it)
 
 - Signs in to Graph/Exchange for the chosen client, from the manifest. Never call `Connect-*` yourself.

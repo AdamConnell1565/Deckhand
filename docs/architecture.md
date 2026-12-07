@@ -26,3 +26,8 @@
   preflight on fresh data, then applies the engineer's ticks.
 - **UI** is plain HTML/JS served by Pode (no Pode.Web, no build step). Forms come from task manifests, so a
   new task needs no UI code.
+- **Sweeps** (all clients): `Start-DeckhandSweep` starts `sweep.ps1`, a run with mode `sweep` that starts one
+  ordinary query worker per client in turn (`Start-DeckhandRun`, then waits). It never signs in itself. It writes a
+  `tenant` event per client (status, text, data, error, child run id) and forwards the children's `signedIn` and
+  `tenantInfo` events. Stopping a sweep also stops the child it is waiting on (`child.json`). `/api/runs/<id>/text`
+  gives everything; `?tenant=<id>` gives one client's block.

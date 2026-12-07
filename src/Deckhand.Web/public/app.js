@@ -144,8 +144,8 @@ async function waitForRun(runId, onEvent) {
 function render() {
   const m = $('main');
   if (state.view === 'settings') return renderSettings(m);
-  if (!state.tenant) return renderHome(m);
   if (state.task) return renderTask(m);
+  if (!state.tenant) return renderHome(m);
   return renderTenantHome(m);
 }
 
@@ -207,8 +207,10 @@ async function searchUsers(q, box) {
 }
 
 // ---------- tasks ----------
+// Sweep-only: an all-clients task, or a sweepable check/report opened before picking a client.
+const sweepOnly = (t) => t.target === 'AllTenants' || (t.sweep && !state.tenant);
 function openTask(t) {
-  if (!state.tenant) { toast('Pick a client first.'); return; }
+  if (!state.tenant && !sweepOnly(t)) { toast('Pick a client first.'); return; }
   if ((t.target === 'User' || t.target === 'Mailbox') && !state.user) { toast('Find and pick a user first.'); state.task = null; render(); return; }
   state.task = t; state.preflight = null; state.run = null; state.lastText = '';
   render();
@@ -242,9 +244,14 @@ function renderForm(t) {
   });
   const ticket = el('input', { id: 'ticket', placeholder: 'Optional, stored in the local log only' });
   const isQuery = t.kind === 'query';
-  const btn = el('button', { onclick: () => isQuery ? runQuery() : runPreflight() }, isQuery ? 'Run (read-only)' : 'Check what will happen');
+  const only = sweepOnly(t);
+  const btn = only ? null : el('button', { onclick: () => isQuery ? runQuery() : runPreflight() }, isQuery ? 'Run (read-only)' : 'Check what will happen');
+  const n = state.tenants.length;
+  const sweepBtn = t.sweep ? el('button', { class: only ? '' : 'ghost', disabled: !n, onclick: () => runSweep() }, `Run for all clients (${n})`) : null;
+  const sweepNote = t.sweep ? el('p', { class: 'muted small' }, n ? `All clients runs one client at a time (roughly ${Math.max(1, Math.round(n * 15 / 60))} min). Your Microsoft sign-in is reused between clients.` : 'Refresh the client list first.',
+    arr(t.connections).includes('Exchange') ? ' Exchange Online may ask you to sign in for each client.' : '') : null;
   return el('div', { class: 'card' }, el('div', { class: 'grid' }, fields.flat(), el('label', { for: 'ticket' }, 'Ticket number'), ticket),
-    el('div', { class: 'row', style: { marginTop: '12px' } }, btn, el('span', { class: 'muted small' }, isQuery ? 'Reads only; changes nothing.' : 'Reads only. You choose the steps next.')));
+    el('div', { class: 'row', style: { marginTop: '12px' } }, btn, sweepBtn, el('span', { class: 'muted small' }, isQuery ? 'Reads only; changes nothing.' : 'Reads only. You choose the steps next.')), sweepNote);
 }
 
 function collectParams() {
@@ -371,9 +378,65 @@ async function startRun(mode, params, sel) {
   renderRunArea();
 }
 
+async function runSweep() {
+  let params; try { params = collectParams(); } catch (e) { toast(e.message); return; }
+  const ticket = ($('ticket') || {}).value || '';
+  state.run = { mode: 'sweep', status: 'running', events: [], statusText: 'Starting...', open: {} };
+  renderRunArea();
+  try {
+    const run = await api('POST', '/api/sweeps', { taskId: state.task.id, parameters: params, ticket });
+    state.run.runId = run.runId; state.run.total = run.tenantCount;
+    const done = await waitForRun(run.runId, (ev) => {
+      state.run.events.push(ev);
+      if (ev.type === 'status') state.run.statusText = ev.message + '...';
+      renderRunArea();
+    });
+    state.run.status = done.status;
+    state.lastText = (await api('GET', `/api/runs/${run.runId}/text`)).text;
+  } catch (e) { state.run.status = 'failed'; state.run.events.push({ type: 'error', message: e.message }); }
+  renderRunArea();
+}
+
+async function copySweepClient(tenantId) {
+  const t = await api('GET', `/api/runs/${state.run.runId}/text?tenant=${encodeURIComponent(tenantId)}`);
+  await navigator.clipboard.writeText(t.text);
+  toast('Copied');
+}
+
+function renderSweepArea(area) {
+  const r = state.run;
+  const clients = r.events.filter(e => e.type === 'tenant');
+  const errors = r.events.filter(e => e.type === 'error');
+  const summary = r.events.find(e => e.type === 'data');
+  const parts = [];
+  if (r.status === 'running') parts.push(el('div', { class: 'status-line' }, r.statusText),
+    el('button', { class: 'ghost small', onclick: () => api('POST', `/api/runs/${r.runId}/stop`).catch(() => {}) }, 'Stop'));
+  errors.forEach(e => parts.push(el('div', { class: 'error' }, e.message)));
+  if (summary && summary.text) parts.push(el('div', { class: 'result' }, summary.text));
+  const label = { completed: 'done', failed: 'failed', skipped: 'skipped' };
+  const cls = { completed: 'ok', failed: 'bad', skipped: 'warn' };
+  parts.push(el('table', {}, el('tr', {}, el('th', {}, 'Client'), el('th', {}, 'Result'), el('th', {}, 'First line'), el('th', {}, '')),
+    clients.map(c => {
+      const first = (c.status === 'completed' ? (c.text || '').split(/\r?\n/)[0] : c.error) || '';
+      const row = [el('tr', {},
+        el('td', {}, c.name),
+        el('td', {}, el('span', { class: 'pill ' + cls[c.status] }, label[c.status] || c.status)),
+        el('td', { class: 'small' }, first),
+        el('td', {}, el('button', { class: 'ghost small', onclick: () => { r.open[c.tenantId] = !r.open[c.tenantId]; renderRunArea(); } }, r.open[c.tenantId] ? 'Hide' : 'Show'),
+          c.status === 'completed' ? el('button', { class: 'ghost small', onclick: () => copySweepClient(c.tenantId) }, 'Copy') : null))];
+      if (r.open[c.tenantId]) row.push(el('tr', {}, el('td', { colspan: 4 }, el('div', { class: 'result' }, c.status === 'completed' ? (c.text || '(no text)') : c.error))));
+      return row;
+    })));
+  if (r.status !== 'running' && state.lastText) parts.push(el('div', { class: 'row', style: { marginTop: '8px' } },
+    el('button', { onclick: async () => { await navigator.clipboard.writeText(state.lastText); toast('Copied'); } }, 'Copy all clients')));
+  const done = clients.length, total = r.total || done;
+  area.replaceChildren(el('div', { class: 'card' }, el('h3', {}, `All clients: ${done} of ${total}`), parts));
+}
+
 function renderRunArea() {
   const area = $('runArea'); if (!area || !state.run) return;
   const r = state.run;
+  if (r.mode === 'sweep') return renderSweepArea(area);
   const live = r.events.filter(e => e.type === 'step');
   const errors = r.events.filter(e => e.type === 'error');
   const data = r.events.find(e => e.type === 'data');

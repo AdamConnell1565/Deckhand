@@ -41,8 +41,8 @@ as rows. Category `Security checks`, Target `Tenant`, Roles empty (Global Reader
 
 | # | Task ids | Notes | Status |
 |---|---|---|---|
-| 3.1 | `check.mfa-registration`, `check.admin-roles`, `check.password-never-expires` | `/reports/authenticationMethods/userRegistrationDetails` needs P1? (check); fallback to per-user methods for small tenants | todo |
-| 3.2 | `check.external-forwarding`, `check.shared-mailbox-signin`, `check.licensed-blocked` | Forwarding: mailbox ForwardingSmtpAddress + inbox rules (Exchange) | todo |
+| 3.1 | `check.mfa-registration`, `check.admin-roles`, `check.password-never-expires` | `/reports/authenticationMethods/userRegistrationDetails` needs P1? (check); fallback to per-user methods for small tenants | done |
+| 3.2 | `check.external-forwarding`, `check.shared-mailbox-signin`, `check.licensed-blocked` | Forwarding: mailbox ForwardingSmtpAddress + inbox rules (Exchange) | done |
 | 3.3 | `check.stale-accounts`, `check.guests`, `check.risky-users` | Sign-in data needs Entra ID P1, risky users P2: detect SKU and say "needs P1/P2" instead of failing | done |
 | 3.4 | `check.security-defaults`, `check.secure-score`, `check.app-consents` | Security defaults vs Conditional Access policies list | done |
 | 3.5 | `report.licence-summary` | Per SKU purchased/assigned/free, licensed-but-blocked users, shared mailboxes holding licences; second text block in plain English for the client's primary contact | done |

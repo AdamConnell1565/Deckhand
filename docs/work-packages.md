@@ -47,7 +47,7 @@ as rows. Category `Security checks`, Target `Tenant`, Roles empty (Global Reader
 | 3.4 | `check.security-defaults`, `check.secure-score`, `check.app-consents` | Security defaults vs Conditional Access policies list | done |
 | 3.5 | `report.licence-summary` | Per SKU purchased/assigned/free, licensed-but-blocked users, shared mailboxes holding licences; second text block in plain English for the client's primary contact | done |
 | 3.6 | Foundation: all-clients sweep | Run a query task across every tenant (sequentially, one worker per tenant), one text block per client; `Target = 'AllTenants'` in manifests; UI button on Security checks and Reports | Touches Worker + Web; one thread only | done |
-| 3.7 | `report.licence-sweep` | Unused and wasted licences across all clients | Needs 3.6 | todo |
+| 3.7 | `report.licence-sweep` | Unused and wasted licences across all clients | Needs 3.6 | done |
 
 ## Phase 4 (later)
 

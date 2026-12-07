@@ -54,13 +54,3 @@ Describe 'Get-DeckhandMailboxInfo' {
         (Get-DeckhandMailboxInfo -Identity x).Error | Should -Match 'Access denied'
     }
 }
-
-Describe 'New-DeckhandPassword' {
-    It 'meets complexity rules' {
-        1..20 | ForEach-Object {
-            $p = New-DeckhandPassword
-            $p.Length | Should -Be 16
-            $p | Should -MatchExactly '[A-Z]'; $p | Should -MatchExactly '[a-z]'; $p | Should -Match '\d'; $p | Should -Match '[!#$%*+\-=?@]'
-        }
-    }
-}

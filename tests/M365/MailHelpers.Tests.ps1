@@ -28,7 +28,7 @@ Describe 'Get-DeckhandMailDomain' {
 
 Describe 'Find-DeckhandRecipientByAddress' {
     It 'filters on the address and returns the first match' {
-        Mock -ModuleName Deckhand.M365 Get-EXORecipient { [pscustomobject]@{ DisplayName = 'Sales'; Filter = ($Rest -join ' ') } }
+        Mock -ModuleName Deckhand.M365 Get-EXORecipient { [pscustomobject]@{ DisplayName = 'Sales'; Filter = $Filter } }
         (Find-DeckhandRecipientByAddress -Address "o'brien@contoso.com").Filter | Should -Match "EmailAddresses -eq 'smtp:o''brien@contoso.com'"
     }
     It 'returns nothing when the address is free' {

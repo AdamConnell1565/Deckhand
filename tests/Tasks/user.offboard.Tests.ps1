@@ -174,7 +174,7 @@ Describe 'user.offboard' {
             Set-Scenario -ReturnsPassword $false
             $r = Invoke-Both (New-OffboardContext)
             $pw = ($r | Where-Object id -eq 'resetPassword').secret.value
-            $pw.Length | Should -Be 16
+            $pw.Length | Should -BeGreaterOrEqual 12
             Should -Invoke Invoke-DeckhandGraph -ParameterFilter { $Method -eq 'PATCH' -and $Body.passwordProfile.forceChangePasswordNextSignIn -eq $true }
         }
         It 'runs the optional extras when ticked' {

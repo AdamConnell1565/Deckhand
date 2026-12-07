@@ -3,8 +3,6 @@ BeforeAll {
     Initialize-DeckhandTest
     . (Import-DeckhandTaskScript 'user.alias')
 
-    # Exchange stand-ins take everything in $Rest; this reads one named argument back.
-    function Get-RestArg { param($Rest, [string]$Name) for ($i = 0; $i -lt @($Rest).Count; $i++) { if ("$($Rest[$i])" -match "^-$Name`:?$") { return $Rest[$i + 1] } } }
 
     function New-Mbx { param([string[]]$Addresses = @('SMTP:jane@contoso.com', 'smtp:jane@contoso.onmicrosoft.com'), [bool]$Synced = $false)
         [pscustomobject]@{ Guid = 'g-1'; PrimarySmtpAddress = 'jane@contoso.com'; RecipientTypeDetails = 'UserMailbox'; IsDirSynced = $Synced; EmailAddresses = $Addresses } }
@@ -107,8 +105,8 @@ Describe 'user.alias run' {
         $r = @(Invoke-Task -Context (New-AliasContext -Parameters @{ Action = 'Add'; Address = 'sales'; MakePrimary = $true } -Steps $steps))
         $r.status | Should -Be @('done', 'done')
         $r[0].message | Should -Be 'Alias sales@fabrikam.co.uk added'
-        Should -Invoke Set-Mailbox -Times 1 -ParameterFilter { (Get-RestArg $Rest EmailAddresses).Add -eq 'smtp:sales@fabrikam.co.uk' -and (Get-RestArg $Rest Identity) -eq 'g-1' }
-        Should -Invoke Set-Mailbox -Times 1 -ParameterFilter { (Get-RestArg $Rest WindowsEmailAddress) -eq 'sales@fabrikam.co.uk' }
+        Should -Invoke Set-Mailbox -Times 1 -ParameterFilter { $EmailAddresses.Add -eq 'smtp:sales@fabrikam.co.uk' -and $Identity -eq 'g-1' }
+        Should -Invoke Set-Mailbox -Times 1 -ParameterFilter { $WindowsEmailAddress -eq 'sales@fabrikam.co.uk' }
     }
 
     It 'does not change the primary address when adding failed' {
@@ -127,6 +125,6 @@ Describe 'user.alias run' {
         $r = @(Invoke-Task -Context (New-AliasContext -Parameters @{ Action = 'Remove'; Address = 'sales' } -Steps $steps))
         $r.id | Should -Be @('remove:sales@contoso.com', 'remove:sales@fabrikam.co.uk')
         Should -Invoke Set-Mailbox -Times 2
-        Should -Invoke Set-Mailbox -Times 0 -ParameterFilter { (Get-RestArg $Rest EmailAddresses).Remove -eq 'smtp:x@contoso.com' }
+        Should -Invoke Set-Mailbox -Times 0 -ParameterFilter { $EmailAddresses.Remove -eq 'smtp:x@contoso.com' }
     }
 }

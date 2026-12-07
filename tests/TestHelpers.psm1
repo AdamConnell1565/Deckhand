@@ -40,7 +40,7 @@ $script:StubParameters = @(
     'Properties', 'PropertySets', 'HiddenFromAddressListsEnabled', 'ForwardingSmtpAddress', 'ForwardingAddress', 'DeliverToMailboxAndForward'
     'GrantSendOnBehalfTo', 'MessageCopyForSentAsEnabled', 'MessageCopyForSendOnBehalfEnabled'
     'AutoReplyState', 'InternalMessage', 'ExternalMessage', 'ExternalAudience', 'StartTime', 'EndTime'
-    'FolderScope', 'IncludeOldestAndNewestItems'
+    'FolderScope', 'IncludeOldestAndNewestItems', 'WindowsEmailAddress'
 )
 $script:StubSwitches = @('NoWelcome', 'DisableWAM', 'Shared', 'BypassSecurityGroupManagerCheck', 'Force', 'Archive', 'IncludeInactiveMailbox', 'SendAs', 'SendOnBehalf')
 

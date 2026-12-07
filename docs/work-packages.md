@@ -45,7 +45,7 @@ as rows. Category `Security checks`, Target `Tenant`, Roles empty (Global Reader
 | 3.2 | `check.external-forwarding`, `check.shared-mailbox-signin`, `check.licensed-blocked` | Forwarding: mailbox ForwardingSmtpAddress + inbox rules (Exchange) | todo |
 | 3.3 | `check.stale-accounts`, `check.guests`, `check.risky-users` | Sign-in data needs Entra ID P1, risky users P2: detect SKU and say "needs P1/P2" instead of failing | done |
 | 3.4 | `check.security-defaults`, `check.secure-score`, `check.app-consents` | Security defaults vs Conditional Access policies list | done |
-| 3.5 | `report.licence-summary` | Per SKU purchased/assigned/free, licensed-but-blocked users, shared mailboxes holding licences; second text block in plain English for the client's primary contact | todo |
+| 3.5 | `report.licence-summary` | Per SKU purchased/assigned/free, licensed-but-blocked users, shared mailboxes holding licences; second text block in plain English for the client's primary contact | done |
 | 3.6 | Foundation: all-clients sweep | Run a query task across every tenant (sequentially, one worker per tenant), one text block per client; `Target = 'AllTenants'` in manifests; UI button on Security checks and Reports | Touches Worker + Web; one thread only | todo |
 | 3.7 | `report.licence-sweep` | Unused and wasted licences across all clients | Needs 3.6 | todo |
 

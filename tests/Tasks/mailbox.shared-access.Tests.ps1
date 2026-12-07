@@ -3,7 +3,6 @@ BeforeAll {
     Initialize-DeckhandTest
     . (Import-DeckhandTaskScript 'mailbox.shared-access')
 
-    function Get-RestArg { param($Rest, [string]$Name) for ($i = 0; $i -lt @($Rest).Count; $i++) { if ("$($Rest[$i])" -match "^-$Name`:?$") { return $Rest[$i + 1] } } }
     function New-AccessContext { param([hashtable]$Parameters, [object[]]$Steps = @())
         $p = @{ Action = 'Give access'; People = ''; FullAccess = $true; SendAs = $false; SendOnBehalf = $false; AutoMapping = $true }
         foreach ($k in $Parameters.Keys) { $p[$k] = $Parameters[$k] }
@@ -98,12 +97,12 @@ Describe 'mailbox.shared-access run' {
         $r.id | Should -Be @('fullAccess:bob@contoso.com', 'fullAccess:amy@contoso.com', 'sendOnBehalf:bob@contoso.com')
         $r.status | Should -Be @('done', 'done', 'done')
         $r[0].message | Should -Be 'Bob has Full Access on sales@contoso.com'
-        Should -Invoke Add-MailboxPermission -Times 2 -ParameterFilter { (Get-RestArg $Rest AutoMapping) -eq $false -and (Get-RestArg $Rest Identity) -eq 'sales@contoso.com' }
-        Should -Invoke Set-Mailbox -Times 1 -ParameterFilter { (Get-RestArg $Rest GrantSendOnBehalfTo).Add -eq 'bob@contoso.com' }
+        Should -Invoke Add-MailboxPermission -Times 2 -ParameterFilter { $AutoMapping -eq $false -and $Identity -eq 'sales@contoso.com' }
+        Should -Invoke Set-Mailbox -Times 1 -ParameterFilter { $GrantSendOnBehalfTo.Add -eq 'bob@contoso.com' }
     }
 
     It 'removes access and keeps going when one person fails' {
-        Mock Remove-RecipientPermission { throw "The ACE doesn't exist on the object." } -ParameterFilter { (Get-RestArg $Rest Trustee) -eq 'bob@contoso.com' }
+        Mock Remove-RecipientPermission { throw "The ACE doesn't exist on the object." } -ParameterFilter { $Trustee -eq 'bob@contoso.com' }
         $steps = @((New-DeckhandStep -Id sendAs -Title 'Remove Send As' -State ask -Choices @(@{ Id = 'bob@contoso.com'; Name = 'Bob'; Selected = $true }, @{ Id = 'amy@contoso.com'; Name = 'Amy'; Selected = $true })))
         $r = @(Invoke-Task -Context (New-AccessContext -Parameters @{ Action = 'Remove access' } -Steps $steps))
         $r.status | Should -Be @('failed', 'done')

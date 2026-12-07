@@ -26,7 +26,6 @@ $script:ExternalCommands = @(
     'Disable-InboxRule'
     'Get-HostedOutboundSpamFilterPolicy'
     'Get-MailboxRegionalConfiguration'
-=======
     'Get-AcceptedDomain'
 )
 

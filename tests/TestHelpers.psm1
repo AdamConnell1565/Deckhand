@@ -41,7 +41,7 @@ function Initialize-DeckhandTest {
             Set-Item -Path "function:global:$name" -Value ([scriptblock]::Create("[CmdletBinding()] param([Parameter(ValueFromRemainingArguments)]`$Rest) $body"))
         }
     }
-    foreach ($m in 'Deckhand.Core', 'Deckhand.M365', 'Deckhand.Worker') {
+    foreach ($m in 'Deckhand.Core', 'Deckhand.M365', 'Deckhand.Worker', 'Deckhand.Web') {
         Import-Module (Join-Path $script:Repo "src/$m/$m.psd1") -Force -Global
     }
 }

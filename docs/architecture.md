@@ -1,0 +1,28 @@
+# Architecture
+
+```
+ Edge (app mode) ──HTTP 127.0.0.1:<random>──▶ Pode server (Start-Deckhand.ps1)
+   app.js                                      ├─ request guard: Host check, session cookie, CSRF header
+                                               ├─ JSON API (Invoke-DeckhandApi)
+                                               ├─ reads tasks/, profiles, %LOCALAPPDATA%\Deckhand
+                                               └─ Start-DeckhandRun ──spawns──▶ pwsh worker (one per run)
+                                                                               ├─ Connect-MgGraph / Connect-ExchangeOnline
+                                                                               ├─ task.ps1: Invoke-Preflight / Invoke-Task / Invoke-Query
+                                                                               └─ writes runs\<id>\events.jsonl + logs\*.jsonl
+```
+
+- The server **never connects to a client tenant**. Even the GDAP client list is fetched by a worker
+  (`tasks/system.tenants`). So Graph and Exchange assemblies never load in the long-running process, and
+  they never share a process with each other beyond one run.
+- **Progress** flows through `runs\<id>\events.jsonl`; the UI polls `/api/runs/<id>/events?after=n`.
+  Event types: `status`, `signedIn`, `tenantInfo`, `preflight`, `step`, `data`, `result`, `error`, `end`.
+- **Secrets** (generated passwords, typed passwords) are DPAPI-encrypted for the current Windows user in
+  run folders, stripped from logs, masked on screen, and included in the copied text only when asked.
+  Run folders are deleted after a day.
+- **Roles**: the client list stores the GDAP roles you hold in each client (from relationship access
+  assignments and your partner-tenant group membership). The API looks roles up from that cache by tenant ID;
+  it never takes them from the browser.
+- **Modes** (`Start-DeckhandRun -Mode`): `query`, `preflight`, `dryrun`, `execute`. Execute re-runs
+  preflight on fresh data, then applies the engineer's ticks.
+- **UI** is plain HTML/JS served by Pode (no Pode.Web, no build step). Forms come from task manifests, so a
+  new task needs no UI code.

@@ -1,0 +1,18 @@
+<#
+.SYNOPSIS
+    Starts Deckhand: the local server on 127.0.0.1 and its window. Use the shortcut that
+    Install-Deckhand.ps1 created, or run this with PowerShell 7.4+.
+#>
+[CmdletBinding()]
+param([switch]$NoBrowser, [int]$Port)
+$ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSVersion -lt [version]'7.4') { throw 'Deckhand needs PowerShell 7.4 or later. Run Install-Deckhand.cmd first.' }
+$root = $PSScriptRoot
+$modules = Join-Path $root 'modules'
+if (Test-Path $modules) { $env:PSModulePath = "$modules$([IO.Path]::PathSeparator)$env:PSModulePath" }
+foreach ($m in 'Deckhand.Core', 'Deckhand.Worker', 'Deckhand.Web') {
+    Import-Module (Join-Path $root "src\$m\$m.psd1") -Force
+}
+$params = @{ NoBrowser = $NoBrowser }
+if ($Port) { $params.Port = $Port }
+Start-DeckhandServer @params

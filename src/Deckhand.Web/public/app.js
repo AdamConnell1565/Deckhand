@@ -1,0 +1,510 @@
+// Deckhand browser UI. Plain JavaScript, no build step.
+// Everything user-supplied is rendered with textContent (via el()), never innerHTML.
+'use strict';
+
+const state = {
+  csrf: null, session: {}, tenants: [], refreshedAt: null, tenant: null, tasks: [],
+  user: null, task: null, preflight: null, run: null, view: 'home', lastText: '', poll: null
+};
+
+// ---------- helpers ----------
+function el(tag, attrs, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v === undefined || v === null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'style') Object.assign(e.style, v);
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'checked' || k === 'disabled' || k === 'value') e[k] = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) {
+    if (c === null || c === undefined || c === false) continue;
+    e.append(c instanceof Node ? c : document.createTextNode(String(c)));
+  }
+  return e;
+}
+const $ = (id) => document.getElementById(id);
+function toast(msg, ms = 2500) { const t = $('toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.add('hidden'), ms); }
+
+async function api(method, path, body) {
+  const opts = { method, headers: {} };
+  if (method !== 'GET') {
+    opts.headers['X-Deckhand-Csrf'] = state.csrf;
+    opts.headers['Content-Type'] = 'application/json';
+    opts.body = JSON.stringify(body || {});
+  }
+  const r = await fetch(path, opts);
+  let data = null;
+  try { data = await r.json(); } catch { data = { error: await r.text().catch(() => r.statusText) }; }
+  if (!r.ok) throw new Error((data && data.error) || r.statusText);
+  return data;
+}
+const arr = (x) => (x === null || x === undefined) ? [] : (Array.isArray(x) ? x : [x]);
+
+// ---------- start ----------
+async function start() {
+  try {
+    state.csrf = (await api('GET', '/api/csrf')).csrf;
+    state.session = await api('GET', '/api/session');
+  } catch (e) {
+    $('main').replaceChildren(el('div', { class: 'card error' }, 'Deckhand could not start: ', e.message));
+    return;
+  }
+  if (state.session.accent) document.documentElement.style.setProperty('--accent', state.session.accent);
+  $('tech').textContent = state.session.tech || 'Not signed in yet';
+  await loadTenants();
+  await loadTasks();
+  wireGlobal();
+  render();
+}
+
+async function loadTenants() {
+  const r = await api('GET', '/api/tenants');
+  state.tenants = arr(r.tenants);
+  state.refreshedAt = r.refreshedAt;
+  renderTenantList();
+}
+async function loadTasks() {
+  const q = state.tenant ? `?tenantId=${encodeURIComponent(state.tenant.TenantId)}` : '';
+  state.tasks = arr((await api('GET', '/api/tasks' + q)).tasks);
+  renderTaskNav();
+}
+
+// ---------- sidebar ----------
+function renderTenantList() {
+  const q = $('tenantSearch').value.trim().toLowerCase();
+  const list = state.tenants.filter(t => !q || (t.Name || '').toLowerCase().includes(q) || (t.InitialDomain || '').toLowerCase().includes(q));
+  $('tenantList').replaceChildren(...list.slice(0, 200).map(t => el('li', {
+      class: state.tenant && state.tenant.TenantId === t.TenantId ? 'active' : '',
+      onclick: () => selectTenant(t)
+    },
+    el('span', { class: 'swatch', style: { background: t.Color } }),
+    el('span', { class: 'name', title: t.Name }, t.Name),
+    el('button', { class: 'pin' + (t.Pinned ? ' on' : ''), title: t.Pinned ? 'Unpin' : 'Pin', onclick: (ev) => { ev.stopPropagation(); togglePin(t); } }, t.Pinned ? '★' : '☆')
+  )));
+  $('refreshedAt').textContent = state.refreshedAt ? 'Updated ' + new Date(state.refreshedAt).toLocaleString('en-GB') : 'Not loaded yet';
+}
+async function togglePin(t) {
+  await api('POST', `/api/tenants/${t.TenantId}/${t.Pinned ? 'unpin' : 'pin'}`);
+  await loadTenants();
+}
+async function selectTenant(t) {
+  state.tenant = t; state.user = null; state.task = null; state.preflight = null; state.run = null; state.view = 'tenant';
+  const b = $('tenantBanner');
+  b.textContent = t.Name + (t.InitialDomain ? '  ·  ' + t.InitialDomain : '');
+  b.className = 'banner'; b.style.background = t.Color;
+  api('POST', `/api/tenants/${t.TenantId}/open`).catch(() => {});
+  renderTenantList();
+  await loadTasks();
+  render();
+}
+function renderTaskNav() {
+  const groups = ['Users', 'Mailboxes', 'Groups', 'Licences', 'Security checks', 'Reports'];
+  const nav = [];
+  for (const g of groups) {
+    const ts = state.tasks.filter(t => t.category === g);
+    if (!ts.length) continue;
+    nav.push(el('h4', {}, g));
+    for (const t of ts) {
+      nav.push(el('a', { class: t.permitted && t.valid ? '' : 'off', title: t.valid ? t.description : t.problems.join(' '), onclick: () => openTask(t) }, t.name));
+    }
+  }
+  $('taskNav').replaceChildren(...nav);
+}
+
+async function refreshTenants() {
+  const btn = $('refreshTenants');
+  btn.disabled = true; btn.textContent = 'Signing in to partner tenant...';
+  try {
+    const run = await api('POST', '/api/tenants/refresh');
+    const done = await waitForRun(run.runId, (ev) => { if (ev.type === 'status') btn.textContent = ev.message + '...'; });
+    const err = done.events.find(e => e.type === 'error');
+    if (err) toast('Client list refresh failed: ' + err.message, 8000);
+    await loadTenants();
+  } catch (e) { toast(e.message, 6000); }
+  btn.disabled = false; btn.textContent = 'Refresh client list';
+}
+
+// Polls a run until it ends. onEvent sees each new event. Returns { status, events }.
+async function waitForRun(runId, onEvent) {
+  let after = 0; const all = [];
+  for (;;) {
+    const r = await api('GET', `/api/runs/${runId}/events?after=${after}`);
+    for (const ev of arr(r.events)) { all.push(ev); after = Math.max(after, ev.index); if (onEvent) onEvent(ev); }
+    if (r.status !== 'running') {
+      if (r.status === 'crashed') all.push({ type: 'error', message: 'The worker process stopped unexpectedly. Check crash.txt in the run folder.' });
+      return { status: r.status, events: all };
+    }
+    await new Promise(res => setTimeout(res, 700));
+  }
+}
+
+// ---------- main views ----------
+function render() {
+  const m = $('main');
+  if (state.view === 'settings') return renderSettings(m);
+  if (!state.tenant) return renderHome(m);
+  if (state.task) return renderTask(m);
+  return renderTenantHome(m);
+}
+
+function renderHome(m) {
+  const tips = [];
+  if (!state.session.clientIdSet) tips.push(el('p', { class: 'pill warn' }, 'No Deckhand app ID set yet: using the Microsoft Graph Command Line Tools app. See Settings.'));
+  if (!state.tenants.length) tips.push(el('p', {}, 'No clients loaded. Use "Refresh client list" to read your GDAP relationships.'));
+  m.replaceChildren(el('div', { class: 'card' }, el('h2', {}, 'Pick a client'),
+    el('p', { class: 'muted' }, 'Choose a client on the left, find a user, then pick a task. Ctrl+K opens the command bar.'), ...tips));
+}
+
+function renderTenantHome(m) {
+  const t = state.tenant;
+  const input = el('input', { type: 'search', placeholder: 'Find a user by name, email or alias, then press Enter', id: 'userSearch' });
+  const results = el('div', { id: 'userResults' });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') searchUsers(input.value, results); });
+  const cards = [el('div', { class: 'card' }, el('h3', {}, 'Find a user'), input, results)];
+  if (state.user) cards.unshift(renderUserCard());
+  const roles = arr(t.Roles);
+  cards.push(el('div', { class: 'card' }, el('h3', {}, 'Your GDAP roles in ', t.Name),
+    roles.length ? roles.map(r => el('span', { class: 'pill' }, r)) : el('span', { class: 'muted' }, 'Unknown: refresh the client list.'),
+    t.RolesSource === 'relationship' ? el('p', { class: 'muted small' }, 'Group assignments could not be read, so these are all roles in the relationship; yours may be fewer.') : null));
+  m.replaceChildren(...cards);
+  setTimeout(() => input.focus(), 0);
+}
+
+function renderUserCard() {
+  const u = state.user;
+  const userTasks = state.tasks.filter(t => t.target === 'User' || t.target === 'Mailbox');
+  return el('div', { class: 'card' },
+    el('div', { class: 'row' }, el('h2', { style: { flex: 1 } }, u.displayName),
+      el('button', { class: 'ghost small', onclick: () => { state.user = null; render(); } }, 'Clear')),
+    el('div', { class: 'muted' }, u.userPrincipalName, u.jobTitle ? ' · ' + u.jobTitle : ''),
+    el('div', {}, el('span', { class: 'pill ' + (u.accountEnabled ? 'ok' : 'bad') }, u.accountEnabled ? 'Sign-in allowed' : 'Sign-in blocked'),
+      u.synced ? el('span', { class: 'pill warn' }, 'Synced from on-prem AD') : null,
+      el('span', { class: 'pill' }, u.licensed ? 'Licensed' : 'No licence')),
+    el('div', { class: 'tasks', style: { marginTop: '10px' } },
+      userTasks.length ? userTasks.map(t => el('button', { class: 'ghost', disabled: !(t.permitted && t.valid), title: t.description, onclick: () => openTask(t) }, t.name))
+        : el('span', { class: 'muted' }, 'No user tasks installed yet.')));
+}
+
+async function searchUsers(q, box) {
+  if (q.trim().length < 2) return;
+  box.replaceChildren(el('div', { class: 'status-line' }, 'Searching...'));
+  try {
+    const run = await api('POST', '/api/runs', { taskId: 'user.search', mode: 'query', tenantId: state.tenant.TenantId, parameters: { Query: q } });
+    const done = await waitForRun(run.runId, (ev) => { if (ev.type === 'status') box.firstChild.textContent = ev.message + '...'; });
+    const err = done.events.find(e => e.type === 'error');
+    if (err) { box.replaceChildren(el('div', { class: 'error' }, err.message)); return; }
+    const data = done.events.find(e => e.type === 'data');
+    const rows = arr(data && data.data);
+    if (!rows.length) { box.replaceChildren(el('div', { class: 'muted' }, 'No users found.')); return; }
+    box.replaceChildren(el('table', {}, el('tr', {}, el('th', {}, 'Name'), el('th', {}, 'Username'), el('th', {}, 'Status')),
+      rows.map(u => el('tr', { class: 'click', onclick: () => { state.user = u; render(); } },
+        el('td', {}, u.displayName), el('td', {}, u.userPrincipalName),
+        el('td', {}, u.accountEnabled ? 'Active' : 'Blocked', u.synced ? ' · synced' : '')))));
+    if (rows.length === 1) { state.user = rows[0]; render(); }
+  } catch (e) { box.replaceChildren(el('div', { class: 'error' }, e.message)); }
+}
+
+// ---------- tasks ----------
+function openTask(t) {
+  if (!state.tenant) { toast('Pick a client first.'); return; }
+  if ((t.target === 'User' || t.target === 'Mailbox') && !state.user) { toast('Find and pick a user first.'); state.task = null; render(); return; }
+  state.task = t; state.preflight = null; state.run = null; state.lastText = '';
+  render();
+}
+
+function renderTask(m) {
+  const t = state.task;
+  const back = el('button', { class: 'ghost small', onclick: () => { state.task = null; render(); } }, 'Back (Esc)');
+  const head = el('div', { class: 'card' }, el('div', { class: 'row' }, el('h2', { style: { flex: 1 } }, t.name), back),
+    el('div', { class: 'muted' }, t.description),
+    state.user && (t.target === 'User' || t.target === 'Mailbox') ? el('div', { style: { marginTop: '6px' } }, 'User: ', el('b', {}, state.user.displayName), ' (', state.user.userPrincipalName, ')') : null,
+    !t.permitted ? el('p', { class: 'error' }, 'Your GDAP roles in this client may not allow this task. It needs one of: ', t.roles.join(', ')) : null);
+  const form = renderForm(t);
+  const parts = [head, form];
+  if (state.preflight) parts.push(renderPreflight());
+  parts.push(el('div', { id: 'runArea' }));
+  m.replaceChildren(...parts);
+  if (state.run) renderRunArea();
+}
+
+function renderForm(t) {
+  const fields = arr(t.parameters).map(p => {
+    const id = 'p_' + p.Name;
+    let input;
+    const type = p.Type || 'text';
+    if (type === 'bool') input = el('input', { type: 'checkbox', id, checked: !!p.Default });
+    else if (type === 'choice') input = el('select', { id }, arr(p.Options).map(o => el('option', { value: o, selected: o === p.Default }, o)));
+    else if (type === 'textarea') input = el('textarea', { id, rows: 4 }, p.Default || '');
+    else input = el('input', { id, type: type === 'password' ? 'password' : (type === 'number' ? 'number' : 'text'), value: p.Default ?? '', placeholder: p.Help || '' });
+    return [el('label', { for: id }, p.Label || p.Name, p.Required ? ' *' : ''), input];
+  });
+  const ticket = el('input', { id: 'ticket', placeholder: 'Optional, stored in the local log only' });
+  const isQuery = t.kind === 'query';
+  const btn = el('button', { onclick: () => isQuery ? runQuery() : runPreflight() }, isQuery ? 'Run (read-only)' : 'Check what will happen');
+  return el('div', { class: 'card' }, el('div', { class: 'grid' }, fields.flat(), el('label', { for: 'ticket' }, 'Ticket number'), ticket),
+    el('div', { class: 'row', style: { marginTop: '12px' } }, btn, el('span', { class: 'muted small' }, isQuery ? 'Reads only; changes nothing.' : 'Reads only. You choose the steps next.')));
+}
+
+function collectParams() {
+  const out = {};
+  for (const p of arr(state.task.parameters)) {
+    const e = $('p_' + p.Name); if (!e) continue;
+    out[p.Name] = (p.Type === 'bool') ? e.checked : (p.Type === 'number' ? Number(e.value) : e.value);
+    if (p.Required && (out[p.Name] === '' || out[p.Name] === null)) throw new Error(`${p.Label || p.Name} is required.`);
+  }
+  return out;
+}
+
+function target() {
+  const u = state.user;
+  return u ? { id: u.id, userPrincipalName: u.userPrincipalName, displayName: u.displayName, synced: !!u.synced } : null;
+}
+
+async function runQuery() {
+  let params; try { params = collectParams(); } catch (e) { toast(e.message); return; }
+  await startRun('query', params, {});
+}
+
+async function runPreflight() {
+  let params; try { params = collectParams(); } catch (e) { toast(e.message); return; }
+  state.params = params;
+  state.preflight = { loading: true };
+  render();
+  try {
+    const run = await api('POST', '/api/runs', { taskId: state.task.id, mode: 'preflight', tenantId: state.tenant.TenantId, target: target(), parameters: params });
+    const status = document.querySelector('#preflightStatus');
+    const done = await waitForRun(run.runId, (ev) => { const s = document.querySelector('#preflightStatus'); if (s && ev.type === 'status') s.textContent = ev.message + '...'; });
+    const pre = done.events.find(e => e.type === 'preflight');
+    const err = done.events.find(e => e.type === 'error');
+    state.preflight = pre ? { card: pre.card, steps: arr(pre.steps), notes: arr(pre.notes) } : { error: err ? err.message : 'The check did not return a step list.' };
+  } catch (e) { state.preflight = { error: e.message }; }
+  render();
+}
+
+function renderPreflight() {
+  const p = state.preflight;
+  if (p.loading) return el('div', { class: 'card' }, el('div', { id: 'preflightStatus', class: 'status-line' }, 'Starting...'));
+  if (p.error) return el('div', { class: 'card error' }, p.error);
+  const card = p.card || {};
+  const cardBox = el('div', { class: 'card' }, el('h3', {}, card.Title || 'Before you run'),
+    arr(card.Lines).map(l => el('div', {}, l)),
+    arr(card.Warnings).map(w => el('div', { class: 'error' }, '⚠ ', w)),
+    p.notes.map(n => el('div', { class: 'muted' }, n)));
+
+  const stepEls = p.steps.map((s, i) => {
+    const toggle = el('input', { type: 'checkbox', checked: s.enabled, disabled: s.locked, onchange: (e) => { s.enabled = e.target.checked; updateRunButton(); } });
+    const labels = { ready: 'ready', ask: 'will ask', skipped: 'skipped', blocked: 'blocked by safeguard', notPermitted: 'not permitted by your GDAP roles', onPrem: 'do on-prem' };
+    const li = el('li', { class: s.locked ? 'locked' : '' },
+      el('div', { class: 'step-head' }, toggle, el('span', { class: 'muted' }, String(i + 1) + '.'), el('span', { class: 'title' }, s.title),
+        el('span', { class: 'state ' + s.state }, labels[s.state] || s.state)),
+      (s.reason || s.detail) ? el('div', { class: 'step-body' }, s.reason || s.detail) : null,
+      s.profileSource ? el('div', { class: 'step-body small' }, 'Default from: ', s.profileSource) : null);
+    const choices = arr(s.choices);
+    if (choices.length) {
+      const boxes = choices.map(c => el('label', {}, el('input', { type: s.choiceMode === 'single' ? 'radio' : 'checkbox', name: 'c_' + s.id, checked: !!c.Selected, disabled: !!c.Locked || s.locked,
+        onchange: (e) => { if (s.choiceMode === 'single') choices.forEach(x => x.Selected = false); c.Selected = e.target.checked; } }), c.Label, c.Note ? el('span', { class: 'muted small' }, ' ', c.Note) : null));
+      li.append(el('div', { class: 'choices' }, boxes));
+      if (s.choiceMode !== 'single' && !s.locked) {
+        li.append(el('div', { class: 'choice-tools' },
+          el('button', { class: 'ghost small', onclick: () => { choices.forEach(c => { if (!c.Locked) c.Selected = true; }); render(); } }, 'Tick all'),
+          el('button', { class: 'ghost small', onclick: () => { choices.forEach(c => { if (!c.Locked) c.Selected = false; }); render(); } }, 'Untick all')));
+      }
+    }
+    return li;
+  });
+
+  const confirm = el('input', { id: 'confirmBox', placeholder: '' });
+  const needsTyped = state.task.destructive && state.session.confirmationStyle !== 'click';
+  const expect = (state.user ? state.user.userPrincipalName : state.tenant.Name).split('@')[0].toLowerCase();
+  confirm.placeholder = `Type "${expect}" to enable Run`;
+  confirm.addEventListener('input', updateRunButton);
+  const runBtn = el('button', { id: 'runBtn', class: state.task.destructive ? 'danger' : '', onclick: () => executeRun(false) }, 'Run');
+  const dryBtn = el('button', { class: 'ghost', onclick: () => executeRun(true) }, 'Dry run');
+  const box = el('div', { class: 'card' }, el('h3', {}, 'Steps'), el('ul', { class: 'steps' }, stepEls),
+    el('div', { class: 'row', style: { marginTop: '10px' } }, needsTyped ? confirm : null, runBtn, dryBtn));
+  box.dataset.expect = needsTyped ? expect : '';
+  setTimeout(updateRunButton, 0);
+  return el('div', {}, cardBox, box);
+}
+
+function updateRunButton() {
+  const btn = $('runBtn'); if (!btn || !state.preflight || !state.preflight.steps) return;
+  const n = state.preflight.steps.filter(s => s.enabled && !s.locked).length;
+  btn.textContent = `Run ${n} step${n === 1 ? '' : 's'} on ${state.tenant.Name}`;
+  const box = $('confirmBox');
+  const expect = box ? box.closest('.card').dataset.expect : '';
+  btn.disabled = n === 0 || (expect && box.value.trim().toLowerCase() !== expect);
+}
+
+function selections() {
+  const out = {};
+  for (const s of state.preflight.steps) {
+    out[s.id] = { enabled: !!s.enabled };
+    if (arr(s.choices).length) out[s.id].choices = arr(s.choices).filter(c => c.Selected).map(c => c.Id);
+  }
+  return out;
+}
+
+async function executeRun(dry) {
+  const btn = $('runBtn'); if (!dry && btn && btn.disabled) return;
+  await startRun(dry ? 'dryrun' : 'execute', state.params || {}, selections());
+}
+
+async function startRun(mode, params, sel) {
+  const ticket = ($('ticket') || {}).value || '';
+  state.run = { mode, status: 'running', events: [], statusText: 'Starting...' };
+  renderRunArea();
+  try {
+    const run = await api('POST', '/api/runs', { taskId: state.task.id, mode, tenantId: state.tenant.TenantId, target: target(), parameters: params, selections: sel, ticket });
+    state.run.runId = run.runId;
+    const done = await waitForRun(run.runId, (ev) => {
+      state.run.events.push(ev);
+      if (ev.type === 'status') state.run.statusText = ev.message + '...';
+      renderRunArea();
+    });
+    state.run.status = done.status;
+    const t = await api('GET', `/api/runs/${run.runId}/text?secrets=1`);
+    state.lastText = t.text;
+  } catch (e) { state.run.status = 'failed'; state.run.events.push({ type: 'error', message: e.message }); }
+  renderRunArea();
+}
+
+function renderRunArea() {
+  const area = $('runArea'); if (!area || !state.run) return;
+  const r = state.run;
+  const live = r.events.filter(e => e.type === 'step');
+  const errors = r.events.filter(e => e.type === 'error');
+  const data = r.events.find(e => e.type === 'data');
+  const parts = [];
+  if (r.status === 'running') parts.push(el('div', { class: 'status-line' }, r.statusText),
+    el('button', { class: 'ghost small', onclick: () => api('POST', `/api/runs/${r.runId}/stop`).catch(() => {}) }, 'Stop'));
+  if (live.length && r.status === 'running') parts.push(el('ul', { class: 'steps' }, live.map(s => el('li', {}, el('div', { class: 'step-head' },
+    el('span', { class: 'title' }, s.title), el('span', { class: 'state ' + s.status }, s.status))))));
+  errors.forEach(e => parts.push(el('div', { class: 'error' }, e.message)));
+  if (data && data.data && typeof data.data === 'object') parts.push(renderData(data.data));
+  if (r.status !== 'running' && state.lastText) parts.push(renderResult());
+  area.replaceChildren(el('div', { class: 'card' }, el('h3', {}, r.mode === 'dryrun' ? 'Dry run' : 'Result'), parts));
+}
+
+// Query task data: an array of flat objects becomes a table; { Sections: [{ Title, Rows: [{ Label, Value }] }] } becomes labelled sections.
+function renderData(d) {
+  if (d.Sections) return el('div', {}, arr(d.Sections).map(s => el('div', { style: { marginBottom: '10px' } }, el('h4', {}, s.Title),
+    el('div', { class: 'grid' }, arr(s.Rows).map(r => [el('span', { class: 'muted' }, r.Label), el('span', {}, Array.isArray(r.Value) ? r.Value.join(', ') : (r.Value ?? ''))]).flat()))));
+  const rows = arr(d).filter(x => x && typeof x === 'object');
+  if (!rows.length) return el('span');
+  const cols = Object.keys(rows[0]).filter(k => typeof rows[0][k] !== 'object' || rows[0][k] === null).slice(0, 8);
+  return el('table', {}, el('tr', {}, cols.map(c => el('th', {}, c))),
+    rows.slice(0, 500).map(row => el('tr', {}, cols.map(c => el('td', {}, row[c] === true ? 'Yes' : row[c] === false ? 'No' : (row[c] ?? ''))))));
+}
+
+function renderResult() {
+  const include = el('input', { type: 'checkbox', id: 'incPw', checked: state.session.includePasswordInCopy !== false });
+  const hasSecret = /password/i.test(state.lastText);
+  const pre = el('div', { class: 'result' }, maskSecrets(state.lastText));
+  let revealed = false;
+  const reveal = el('button', { class: 'ghost small', onclick: () => { revealed = !revealed; pre.textContent = revealed ? state.lastText : maskSecrets(state.lastText); reveal.textContent = revealed ? 'Hide' : 'Reveal'; } }, 'Reveal');
+  const copy = el('button', { onclick: copyResult }, 'Copy for Autotask (Ctrl+Shift+C)');
+  return el('div', {}, pre, el('div', { class: 'row', style: { marginTop: '8px' } }, copy, hasSecret ? reveal : null,
+    hasSecret ? el('label', {}, include, ' Include password in copy') : null));
+}
+function maskSecrets(text) { return text.replace(/((?:Temporary )?[Pp]assword: )(\S+)/g, (m, a) => a + '••••••••'); }
+async function copyResult() {
+  if (!state.run || !state.run.runId) return;
+  const inc = $('incPw') ? $('incPw').checked : true;
+  const t = await api('GET', `/api/runs/${state.run.runId}/text?secrets=${inc ? 1 : 0}`);
+  await navigator.clipboard.writeText(t.text);
+  toast('Copied');
+}
+
+// ---------- settings ----------
+async function renderSettings(m) {
+  const s = await api('GET', '/api/settings');
+  const f = (k, label, help, type = 'text') => [el('label', { for: 's_' + k }, label),
+    type === 'bool' ? el('input', { type: 'checkbox', id: 's_' + k, checked: !!s[k] }) : el('input', { id: 's_' + k, value: s[k] ?? '', placeholder: help || '' })];
+  const style = el('select', { id: 's_ConfirmationStyle' }, ['typed', 'click'].map(o => el('option', { value: o, selected: s.ConfirmationStyle === o }, o === 'typed' ? 'Type the username' : 'Single click')));
+  const save = async () => {
+    const v = {};
+    for (const k of ['ClientId', 'PartnerTenantId', 'AccentColor']) v[k] = $('s_' + k).value.trim();
+    for (const k of ['LogRetentionDays', 'IdleTimeoutMinutes']) v[k] = Number($('s_' + k).value);
+    for (const k of ['ExchangeDisableWAM', 'IncludePasswordInCopy']) v[k] = $('s_' + k).checked;
+    v.ConfirmationStyle = style.value;
+    try { await api('POST', '/api/settings', v); state.session = await api('GET', '/api/session'); toast('Saved'); } catch (e) { toast(e.message, 5000); }
+  };
+  m.replaceChildren(el('div', { class: 'card' }, el('h2', {}, 'Settings'),
+    el('div', { class: 'grid' },
+      f('ClientId', 'Deckhand app (client) ID', 'GUID of the MSP multi-tenant app'),
+      f('PartnerTenantId', 'Partner tenant ID', 'Your MSP tenant GUID'),
+      el('label', {}, 'Destructive task confirmation'), style,
+      f('IncludePasswordInCopy', 'Include passwords in copied text by default', '', 'bool'),
+      f('ExchangeDisableWAM', 'Exchange sign-in without WAM (GDAP fix)', '', 'bool'),
+      f('LogRetentionDays', 'Keep logs for (days)'),
+      f('IdleTimeoutMinutes', 'Close after idle (minutes)'),
+      f('AccentColor', 'Accent colour'),
+      el('label', {}, 'Log folder'), el('span', { class: 'muted' }, s.LogFolder)),
+    el('div', { class: 'row', style: { marginTop: '12px' } }, el('button', { onclick: save }, 'Save'),
+      el('button', { class: 'ghost', onclick: () => { state.view = state.tenant ? 'tenant' : 'home'; render(); } }, 'Close'))));
+}
+
+// ---------- command bar ----------
+// "contoso jane offboard": first word(s) pick the client, last word picks the task, the rest is the user search.
+function cmdMatches(text) {
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) return [];
+  const tenant = state.tenants.find(t => t.Name.toLowerCase().includes(words[0]) || (t.InitialDomain || '').toLowerCase().startsWith(words[0]));
+  const out = [];
+  const taskWord = words.length > 1 ? words[words.length - 1] : '';
+  const tasks = taskWord ? state.tasks.filter(t => t.name.toLowerCase().includes(taskWord) || arr(t.keywords).some(k => k.toLowerCase().includes(taskWord))) : [];
+  const userQuery = words.slice(1, tasks.length ? -1 : undefined).join(' ');
+  if (tenant) {
+    if (tasks.length) tasks.slice(0, 5).forEach(t => out.push({ label: `${tenant.Name} › ${userQuery || '(no user)'} › ${t.name}`, tenant, task: t, userQuery }));
+    out.push({ label: `${tenant.Name}${userQuery ? ' › find "' + userQuery + '"' : ''}`, tenant, userQuery });
+  }
+  state.tenants.filter(t => t !== tenant && t.Name.toLowerCase().includes(text.trim().toLowerCase())).slice(0, 5).forEach(t => out.push({ label: t.Name, tenant: t }));
+  return out.slice(0, 8);
+}
+let cmdSel = 0, cmdList = [];
+function openCmd() { $('cmdbar').classList.remove('hidden'); const i = $('cmdInput'); i.value = ''; renderCmd(); i.focus(); }
+function closeCmd() { $('cmdbar').classList.add('hidden'); }
+function renderCmd() {
+  cmdList = cmdMatches($('cmdInput').value); cmdSel = Math.min(cmdSel, Math.max(0, cmdList.length - 1));
+  $('cmdResults').replaceChildren(...cmdList.map((c, i) => el('li', { class: i === cmdSel ? 'sel' : '' }, c.label)));
+}
+async function runCmd(c) {
+  closeCmd();
+  await selectTenant(c.tenant);
+  if (c.userQuery) {
+    const box = $('userResults'); $('userSearch').value = c.userQuery;
+    await searchUsers(c.userQuery, box);
+    if (c.task && state.user) openTask(c.task);
+  } else if (c.task && c.task.target !== 'User') openTask(c.task);
+}
+
+// ---------- global wiring ----------
+function wireGlobal() {
+  $('tenantSearch').addEventListener('input', renderTenantList);
+  $('tenantSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const first = $('tenantList').querySelector('li'); if (first) first.click(); } });
+  $('refreshTenants').addEventListener('click', refreshTenants);
+  $('settingsBtn').addEventListener('click', () => { state.view = 'settings'; render(); });
+  $('cmdBtn').addEventListener('click', openCmd);
+  $('quitBtn').addEventListener('click', async () => { try { await api('POST', '/api/shutdown'); } catch { } document.body.replaceChildren(el('div', { class: 'card', style: { margin: '40px' } }, 'Deckhand has stopped. You can close this window.')); });
+  $('cmdInput').addEventListener('input', () => { cmdSel = 0; renderCmd(); });
+  $('cmdInput').addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { cmdSel = Math.min(cmdSel + 1, cmdList.length - 1); renderCmd(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { cmdSel = Math.max(cmdSel - 1, 0); renderCmd(); e.preventDefault(); }
+    else if (e.key === 'Enter' && cmdList[cmdSel]) runCmd(cmdList[cmdSel]);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmd(); }
+    else if (e.key === 'Escape') {
+      if (!$('cmdbar').classList.contains('hidden')) closeCmd();
+      else if (state.view === 'settings') { state.view = state.tenant ? 'tenant' : 'home'; render(); }
+      else if (state.task) { state.task = null; render(); }
+    }
+    else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'c') { e.preventDefault(); copyResult(); }
+    else if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); const b = $('runBtn'); if (b && !b.disabled) b.click(); }
+  });
+}
+
+start();

@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <title>Deckhand</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header id="topbar">
+    <span class="brand">Deckhand</span>
+    <div id="tenantBanner" class="banner empty">No client selected</div>
+    <span id="tech" class="muted"></span>
+    <button id="cmdBtn" class="ghost" title="Command bar (Ctrl+K)">Ctrl+K</button>
+    <button id="settingsBtn" class="ghost">Settings</button>
+    <button id="quitBtn" class="ghost">Quit</button>
+  </header>
+  <div id="layout">
+    <aside id="sidebar">
+      <input id="tenantSearch" type="search" placeholder="Find a client..." autocomplete="off">
+      <ul id="tenantList" class="tenant-list"></ul>
+      <div class="sidebar-foot">
+        <button id="refreshTenants" class="ghost small">Refresh client list</button>
+        <div id="refreshedAt" class="muted small"></div>
+      </div>
+      <nav id="taskNav"></nav>
+    </aside>
+    <main id="main"></main>
+  </div>
+  <div id="cmdbar" class="overlay hidden">
+    <div class="cmd-box">
+      <input id="cmdInput" type="text" placeholder="e.g. contoso jane offboard" autocomplete="off">
+      <ul id="cmdResults"></ul>
+      <div class="muted small">Client, then user, then task. Enter opens it. Esc closes.</div>
+    </div>
+  </div>
+  <div id="toast" class="toast hidden"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

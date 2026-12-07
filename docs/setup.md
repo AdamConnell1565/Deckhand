@@ -21,6 +21,7 @@ re-consenting every client, so all phases are listed now:
 | Users, groups, licences (Phases 1-2) | `User.Read.All`, `User.ReadWrite.All`, `UserAuthenticationMethod.ReadWrite.All`, `Group.Read.All`, `Group.ReadWrite.All`, `GroupMember.ReadWrite.All`, `Directory.Read.All`, `Organization.Read.All`, `Domain.Read.All`, `RoleManagement.Read.Directory` |
 | SharePoint access (Phase 2) | `Sites.Read.All` |
 | Checks and reports (Phase 3) | `AuditLog.Read.All`, `Policy.Read.All`, `SecurityEvents.Read.All`, `IdentityRiskyUser.Read.All`, `Reports.Read.All`, `DelegatedPermissionGrant.Read.All`, `Application.Read.All` |
+| Intune devices: list, retire, wipe (Phase 4) | `DeviceManagementManagedDevices.Read.All`, `DeviceManagementManagedDevices.PrivilegedOperations.All` |
 
 Grant admin consent in the partner tenant.
 

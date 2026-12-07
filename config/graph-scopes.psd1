@@ -10,5 +10,6 @@
         'Sites.Read.All'
         'AuditLog.Read.All', 'Policy.Read.All', 'SecurityEvents.Read.All', 'IdentityRiskyUser.Read.All', 'Reports.Read.All'
         'DelegatedPermissionGrant.Read.All', 'Application.Read.All'
+        'DeviceManagementManagedDevices.Read.All', 'DeviceManagementManagedDevices.PrivilegedOperations.All'
     )
 }

@@ -27,12 +27,12 @@ Status: `todo` / `in progress (thread)` / `done`.
 | 2.1 | `user.new` | New user: name, username + domain, password, usage location, optional profile fields, licences, groups, shared mailbox and SharePoint access; `CopyFrom` user pre-fills licences, groups, mailbox access | Graph + Exchange | Largest package; mailbox access steps wait for the mailbox to exist (poll with timeout) | todo |
 | 2.2 | `user.edit-profile` | Job title, department, phones, manager, office, display name | Graph | Synced users: on-prem | todo |
 | 2.3 | `user.rename` | Change UPN and primary email, keep old as alias | Graph + Exchange | | todo |
-| 2.4 | `group.membership` | Add/remove a user to/from DLs, M365 groups, mail-enabled security groups | Graph + Exchange | DLs and mail-enabled security groups need Exchange cmdlets; dynamic groups read-only | todo |
-| 2.5 | `mailbox.calendar-permissions` | Grant/change/remove calendar access | Exchange | `*-MailboxFolderPermission` on `<upn>:\Calendar` (localised folder name: resolve via `Get-MailboxFolderStatistics`) | todo |
-| 2.6 | `mailbox.forwarding` | Set/clear forwarding, warn on external | Exchange | | todo |
-| 2.7 | `mailbox.auto-reply` | Set, schedule, clear OOO | Exchange | | todo |
+| 2.4 | `group.membership` | Add/remove a user to/from DLs, M365 groups, mail-enabled security groups | Graph + Exchange | DLs and mail-enabled security groups need Exchange cmdlets; dynamic groups read-only | done |
+| 2.5 | `mailbox.calendar-permissions` | Grant/change/remove calendar access | Exchange | `*-MailboxFolderPermission` on `<upn>:\Calendar` (localised folder name: resolve via `Get-MailboxFolderStatistics`) | done |
+| 2.6 | `mailbox.forwarding` | Set/clear forwarding, warn on external | Exchange | | done |
+| 2.7 | `mailbox.auto-reply` | Set, schedule, clear OOO | Exchange | | done |
 | 2.8 | `mailbox.convert` | User to shared / shared to user, same safeguard as offboarding | Exchange + Graph | Reuse the offboarding safeguard helper (`Test-DeckhandSharedMailboxSafe`, added by 1.0) | todo |
-| 2.9 | `sharepoint.access` | Add a user to a site's members/owners/visitors through its M365 group or SharePoint group | Graph | | todo |
+| 2.9 | `sharepoint.access` | Add a user to a site's members/owners/visitors through its M365 group or SharePoint group | Graph | | done (members/owners via the M365 group; Visitors and sites without a group are manual: Graph cannot change SharePoint groups) |
 
 ## Phase 3: security checks and licence reports (all read-only `query` tasks)
 

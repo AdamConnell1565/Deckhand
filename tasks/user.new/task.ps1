@@ -21,35 +21,6 @@ $script:NewStarterProfileFields = [ordered]@{
 $script:GraphGroupRoles = @('User Administrator', 'Groups Administrator')
 $script:ExchangeRoles = @('Exchange Administrator', 'Exchange Recipient Administrator')
 
-function ConvertTo-NewStarterNamePart {
-    param([string]$Text)
-    $d = ([string]$Text).Trim().ToLowerInvariant().Normalize([Text.NormalizationForm]::FormD)
-    $sb = [Text.StringBuilder]::new()
-    foreach ($ch in $d.ToCharArray()) {
-        if ([Globalization.CharUnicodeInfo]::GetUnicodeCategory($ch) -eq 'NonSpacingMark') { continue }
-        if ($ch -match '[a-z0-9-]') { [void]$sb.Append($ch) }
-    }
-    $sb.ToString().Trim('-')
-}
-
-function Get-NewStarterUsername {
-    param([string]$First, [string]$Last, [string]$Format = 'first.last')
-    $f = ConvertTo-NewStarterNamePart $First
-    $l = ConvertTo-NewStarterNamePart $Last
-    $fi = if ($f) { $f.Substring(0, 1) } else { '' }
-    $li = if ($l) { $l.Substring(0, 1) } else { '' }
-    switch ($Format) {
-        'firstlast'  { "$f$l" }
-        'flast'      { "$fi$l" }
-        'f.last'     { "$fi.$l" }
-        'first'      { $f }
-        'firstl'     { "$f$li" }
-        'last.first' { "$l.$f" }
-        'lastf'      { "$l$fi" }
-        default      { "$f.$l" }
-    }
-}
-
 function Get-NewStarterLines {
     param($Text)
     @(([string]$Text) -split '[\r\n;,]+' | ForEach-Object { $_.Trim() } | Where-Object { $_ })
@@ -84,7 +55,7 @@ function Invoke-Preflight {
     if (-not $first -or -not $last) { throw 'First name and last name are both needed.' }
     $display = if ("$($P.DisplayName)".Trim()) { "$($P.DisplayName)".Trim() } else { "$first $last" }
     $format = if ($prof.UsernameFormat) { [string]$prof.UsernameFormat } else { 'first.last' }
-    $username = if ("$($P.Username)".Trim()) { "$($P.Username)".Trim().ToLowerInvariant() -replace '@.*$', '' } else { Get-NewStarterUsername -First $first -Last $last -Format $format }
+    $username = if ("$($P.Username)".Trim()) { "$($P.Username)".Trim().ToLowerInvariant() -replace '@.*$', '' } else { ConvertTo-DeckhandUsername -First $first -Last $last -Format $format }
     $usernameOk = $username -match '^[a-z0-9]([a-z0-9._''-]*[a-z0-9])?$' -and $username -notmatch '\.\.'
     if (-not $usernameOk) { $warnings.Add("'$username' is not a valid username: use letters, numbers, dots, hyphens or apostrophes.") }
 
@@ -438,7 +409,7 @@ function Invoke-Task {
     if ($s = $byId.profile) {
         Invoke-DeckhandStep -Id profile -Title $s.title -Undo $s.undo -Action {
             $body = @{}
-            foreach ($ch in & $picked $s) { $body[$ch.Id] = if ($ch.Id -eq 'businessPhones') { @([string]$ch.Value) } else { [string]$ch.Value } }
+            foreach ($ch in & $picked $s) { if ($ch.Id -eq 'businessPhones') { $body[$ch.Id] = [string[]]@([string]$ch.Value) } else { $body[$ch.Id] = [string]$ch.Value } }
             if (-not $body.Count) { return @{ Message = 'Nothing ticked'; Status = 'skipped' } }
             Invoke-DeckhandGraph -Method PATCH -Uri "/v1.0/users/$($new.Id)" -Body $body | Out-Null
             'Set ' + ((& $picked $s | ForEach-Object { ($_.Label -split ':')[0].ToLower() }) -join ', ')

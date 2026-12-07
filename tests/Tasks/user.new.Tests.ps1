@@ -102,10 +102,10 @@ AfterAll { Remove-DeckhandTestData; Remove-Item function:global:Invoke-FakeGraph
 
 Describe 'user.new usernames' {
     It 'builds usernames in the client format without accents or apostrophes' {
-        Get-NewStarterUsername -First 'Zoë' -Last "O'Brien" | Should -Be 'zoe.obrien'
-        Get-NewStarterUsername -First 'Anne Marie' -Last 'Smith-Jones' -Format 'flast' | Should -Be 'asmith-jones'
-        Get-NewStarterUsername -First 'Sam' -Last 'Smith' -Format 'firstl' | Should -Be 'sams'
-        Get-NewStarterUsername -First 'Sam' -Last 'Smith' -Format 'last.first' | Should -Be 'smith.sam'
+        ConvertTo-DeckhandUsername -First 'Zoë' -Last "O'Brien" | Should -Be 'zoe.obrien'
+        ConvertTo-DeckhandUsername -First 'Anne Marie' -Last 'Smith-Jones' -Format 'flast' | Should -Be 'asmith-jones'
+        ConvertTo-DeckhandUsername -First 'Sam' -Last 'Smith' -Format 'firstl' | Should -Be 'sams'
+        ConvertTo-DeckhandUsername -First 'Sam' -Last 'Smith' -Format 'last.first' | Should -Be 'smith.sam'
     }
 }
 

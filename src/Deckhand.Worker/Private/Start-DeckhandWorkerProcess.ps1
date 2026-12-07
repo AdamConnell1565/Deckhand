@@ -7,7 +7,7 @@ function Start-DeckhandWorkerProcess {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$RunFolder,
-        [ValidateSet('worker.ps1', 'sweep.ps1')][string]$Script = 'worker.ps1'
+        [ValidateSet('worker.ps1', 'sweep.ps1', 'bulk.ps1')][string]$Script = 'worker.ps1'
     )
     $psi = [Diagnostics.ProcessStartInfo]::new((Get-DeckhandPwshPath))
     foreach ($a in '-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', (Join-Path $PSScriptRoot '..' $Script), '-RunFolder', $RunFolder) { $psi.ArgumentList.Add($a) }

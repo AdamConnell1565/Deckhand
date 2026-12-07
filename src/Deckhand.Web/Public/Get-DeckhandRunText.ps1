@@ -4,9 +4,11 @@ function Get-DeckhandRunText {
         The plain-text result of a finished run, ready to paste into Autotask.
     .PARAMETER TenantId
         For an all-clients sweep: just that client's block (the text of its own run).
+    .PARAMETER Row
+        For a bulk run: just that CSV row's block (the text of its own run).
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$RunId, [switch]$IncludeSecrets, [string]$TenantId)
+    param([Parameter(Mandatory)][string]$RunId, [switch]$IncludeSecrets, [string]$TenantId, [int]$Row)
     if ($RunId -notmatch '^[\w-]+$') { throw 'Bad run id.' }
     $folder = Join-Path (Get-DeckhandPath -Kind Runs) $RunId
     $req = Get-DeckhandJson -Path (Join-Path $folder 'request.json')
@@ -17,6 +19,43 @@ function Get-DeckhandRunText {
     $data = $events | Where-Object { $_.type -eq 'data' } | Select-Object -Last 1
     $signed = $events | Where-Object { $_.type -eq 'signedIn' } | Select-Object -Last 1
     $errors = @($events | Where-Object { $_.type -eq 'error' } | ForEach-Object { $_.message })
+
+    if ($req.mode -eq 'bulk') {
+        $rowEvents = @($events | Where-Object { $_.type -eq 'row' })
+        if ($Row) {
+            $re = $rowEvents | Where-Object { [int]$_.number -eq $Row } | Select-Object -Last 1
+            if (-not $re) { throw 'That row is not in this bulk run (yet).' }
+            if ($req.phase -ne 'preview' -and $re.runId -and (Test-Path (Join-Path (Get-DeckhandPath -Kind Runs) $re.runId))) {
+                return Get-DeckhandRunText -RunId $re.runId -IncludeSecrets:$IncludeSecrets
+            }
+        }
+        $what = switch ($req.phase) { 'preview' { 'bulk check' } 'dryrun' { 'bulk (DRY RUN, nothing changed)' } default { 'bulk' } }
+        $header = Format-DeckhandResult -Run @{ TaskName = "$($task.Name) - $what"; TenantName = $req.tenant.Name; Tech = ($signed.account ?? $req.tech); StartedAt = $req.startedAt; Steps = @() }
+        $out = [Collections.Generic.List[string]]::new()
+        foreach ($l in @(($header -split "`r?`n")[0..1])) { $out.Add($l) }
+        foreach ($e in $errors) { $out.Add("[NOTE] Error: $e") }
+        $counts = [ordered]@{}
+        foreach ($re in @($rowEvents | Where-Object { -not $Row -or [int]$_.number -eq $Row })) {
+            $counts[$re.status] = 1 + [int]$counts[$re.status]
+            $out.Add(''); $out.Add("== Row $($re.number): $($re.user) ==")
+            $childText = $null
+            if ($req.phase -ne 'preview' -and $re.runId -and (Test-Path (Join-Path (Get-DeckhandPath -Kind Runs) $re.runId))) {
+                try { $childText = Get-DeckhandRunText -RunId $re.runId -IncludeSecrets:$IncludeSecrets } catch { $childText = $null }
+            }
+            if ($childText) {
+                $lines = @($childText -split "`r?`n")
+                foreach ($l in $lines[2..($lines.Count - 1)]) { $out.Add($l) }
+            } elseif ($req.phase -eq 'preview') {
+                $on = @(@($re.steps) | Where-Object { $_ -and $_.enabled -and -not $_.locked } | ForEach-Object { $_.title })
+                $out.Add("[$(([string]$re.status).ToUpperInvariant())] $(if ($on.Count) { $on -join ', ' } else { 'no steps on' })")
+                foreach ($p in @($re.problems)) { if ($p) { $out.Add("[PROBLEM] $p") } }
+            }
+            if ($re.error) { $out.Add("[FAIL] $($re.error)") }
+        }
+        $out.Add('')
+        $out.Add('Rows: ' + (@($counts.Keys | ForEach-Object { "$($counts[$_]) $_" }) -join ', '))
+        return $out -join [Environment]::NewLine
+    }
 
     if ($req.mode -eq 'sweep') {
         $tenantEvents = @($events | Where-Object { $_.type -eq 'tenant' })

@@ -92,6 +92,13 @@ function Invoke-DeckhandWorkerHost {
             $connected.Teams = $true
         }
 
+        # Bulk rows name the user by UPN or email only: resolve to one exact user before the task sees it.
+        if ($context.Target -and $context.Target.lookup -and -not $context.Target.id) {
+            $context.Target = Resolve-DeckhandTargetUser -Lookup ([string]$context.Target.lookup) -UseGraph:$connected.Graph
+            $logRun.Target = $context.Target.userPrincipalName
+            Write-DeckhandEvent -Event ([ordered]@{ type = 'target'; target = $context.Target })
+        }
+
         # Load the task's functions into this scope.
         . $task.ScriptPath
 

@@ -31,3 +31,10 @@
   `tenant` event per client (status, text, data, error, child run id) and forwards the children's `signedIn` and
   `tenantInfo` events. Stopping a sweep also stops the child it is waiting on (`child.json`). `/api/runs/<id>/text`
   gives everything; `?tenant=<id>` gives one client's block.
+- **Bulk** (CSV, one client): `Start-DeckhandBulk` starts `bulk.ps1`, a run with mode `bulk` and phase `preview`, `dryrun`
+  or `execute`. Preview starts one preflight worker per row (target `@{ lookup = '<upn>' }`, resolved in the worker by
+  `Resolve-DeckhandTargetUser`) and writes a `row` event with the step list, the row's ticks and any CSV problems.
+  Dry run / execute reads the ready rows the engineer kept from the preview's events and runs them one at a time
+  (the worker re-runs preflight first). `/api/bulk/<previewId>/run` needs `confirm` = the number of rows.
+  `/api/runs/<id>/text?row=<n>` gives one row's block.
+

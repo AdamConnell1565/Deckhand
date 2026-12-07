@@ -77,7 +77,7 @@ function Invoke-DeckhandApi {
                         description = $t.Description; target = $t.Target; destructive = [bool]$t.Destructive
                         parameters = @($t.Parameters); keywords = @($t.Keywords); roles = @($t.Roles)
                         valid = $t.Valid; problems = @($t.Problems); permitted = $permitted; phase = $t.Phase
-                        connections = @($t.Connections)
+                        connections = @($t.Connections); bulk = (Test-DeckhandBulkTask -Task $t)
                         sweep = $t.Kind -eq 'query' -and $t.TenantScope -ne 'Partner' -and $t.Target -in 'Tenant', 'AllTenants' -and $t.Category -in 'Security checks', 'Reports', 'Licences'
                     }
                 }
@@ -103,6 +103,36 @@ function Invoke-DeckhandApi {
                 $run = Start-DeckhandRun @params
                 return & $ok $run
             }
+            '^POST /bulk$' {
+                $task = Get-DeckhandTask -Id ([string]$Body.taskId)
+                if (-not $task) { return & $bad 404 "No task '$($Body.taskId)'." }
+                $tenant = Get-DeckhandTenant -TenantId ([string]$Body.tenantId)
+                if (-not $tenant) { return & $bad 400 'Pick a client first (or refresh the client list).' }
+                if (-not (Test-DeckhandBulkTask -Task $task)) { return & $bad 400 "'$($task.Name)' can't be run in bulk." }
+                $defaults = if ($Body.parameters) { [hashtable]$Body.parameters } else { @{} }
+                $csv = ConvertFrom-DeckhandBulkCsv -Text ([string]$Body.csv) -Task $task -Defaults $defaults
+                if ($csv.Problems.Count) { return @{ Status = 400; Body = @{ error = 'The CSV needs fixing first.'; problems = @($csv.Problems) } } }
+                $run = Start-DeckhandBulk -TaskId $task.Id -Phase preview -Rows $csv.Rows -Ticket ([string]$Body.ticket) -Tech ([string](Get-DeckhandSetting -Name LastTech)) `
+                    -Tenant @{ TenantId = $tenant.TenantId; Name = $tenant.Name; InitialDomain = $tenant.InitialDomain; Roles = @($tenant.Roles) }
+                return & $ok $run
+            }
+            '^POST /bulk/([\w-]+)/run$' {
+                $previewId = $Matches[1]
+                $preview = Get-DeckhandJson -Path (Join-Path (Join-Path (Get-DeckhandPath -Kind Runs) $previewId) 'request.json')
+                if (-not $preview -or $preview.mode -ne 'bulk' -or $preview.phase -ne 'preview') { return & $bad 404 'Bulk check not found.' }
+                $tenant = Get-DeckhandTenant -TenantId ([string]$preview.tenant.TenantId)
+                if (-not $tenant) { return & $bad 400 'That client is no longer in your client list.' }
+                $rows = @(@($Body.rows) | ForEach-Object { [int]$_ } | Select-Object -Unique)
+                $dry = [bool]$Body.dryRun
+                # Second confirmation: the browser must send back how many rows it is about to run.
+                if (-not $dry -and [int]$Body.confirm -ne $rows.Count) { return & $bad 400 "Type $($rows.Count) to confirm." }
+                try {
+                    $run = Start-DeckhandBulk -TaskId $preview.taskId -Phase $(if ($dry) { 'dryrun' } else { 'execute' }) -PreviewRunId $previewId -RowNumbers $rows `
+                        -Ticket ([string]$preview.ticket) -Tech ([string](Get-DeckhandSetting -Name LastTech)) `
+                        -Tenant @{ TenantId = $tenant.TenantId; Name = $tenant.Name; InitialDomain = $tenant.InitialDomain; Roles = @($tenant.Roles) }
+                } catch { return & $bad 400 $_.Exception.Message }
+                return & $ok $run
+            }
             '^POST /sweeps$' {
                 $task = Get-DeckhandTask -Id ([string]$Body.taskId)
                 if (-not $task) { return & $bad 404 "No task '$($Body.taskId)'." }
@@ -122,6 +152,7 @@ function Invoke-DeckhandApi {
             }
             '^GET /runs/([\w-]+)/text$' {
                 $tp = @{ RunId = $Matches[1]; IncludeSecrets = ([string]$Query.secrets -eq '1') }
+                if ($Query.row) { $tp.Row = [int]$Query.row }
                 if ($Query.tenant) {
                     if ([string]$Query.tenant -notmatch '^[0-9a-fA-F-]{36}$') { return & $bad 400 'Bad client id.' }
                     $tp.TenantId = [string]$Query.tenant

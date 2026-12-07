@@ -127,6 +127,22 @@ function Invoke-SweepSummary {
 Clients where your cached GDAP roles don't include any of the task's `Roles` are skipped. A client that takes
 longer than 15 minutes (usually a sign-in window nobody answered) is stopped and marked failed.
 
+### Bulk from a CSV
+
+Every `action` task with `Target = 'User'` can also run from a CSV (set `Bulk = $false` in the manifest to
+opt out). Nothing extra is needed in the task: each row is an ordinary preflight and run for one user, so
+your safeguards, role checks and step results work as they do for one user. The engineer sees every row's
+step list first, ticks the rows to run, and types the row count to confirm.
+
+- Column `User` (or `Email`, `UPN`): the user. The host finds exactly one user with that username or
+  email and passes it as `$Context.Target`, as if it had been picked on screen.
+- A column named after a parameter (`Name` or `Label`) sets it for that row; blank uses the form's value.
+  bool = yes/no; multichoice and textarea take several values separated by `;`. Passwords are never read
+  from a CSV.
+- Any other column is matched to a **step id or title**: `yes`/`no` turns the step on or off, and a `;` list
+  ticks just those choices (by `Label` or `Id`). So give choices stable, readable labels (licence names,
+  group names) and keep step ids stable.
+
 ### What the host does for you (don't repeat it)
 
 - Signs in to Graph/Exchange/SharePoint/Teams for the chosen client, from the manifest. Never call `Connect-*` yourself.

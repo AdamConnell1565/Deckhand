@@ -37,7 +37,7 @@ async function api(method, path, body) {
   const r = await fetch(path, opts);
   let data = null;
   try { data = await r.json(); } catch { data = { error: await r.text().catch(() => r.statusText) }; }
-  if (!r.ok) throw new Error((data && data.error) || r.statusText);
+  if (!r.ok) throw new Error([(data && data.error) || r.statusText].concat(arr(data && data.problems)).join('\n'));
   return data;
 }
 const arr = (x) => (x === null || x === undefined) ? [] : (Array.isArray(x) ? x : [x]);
@@ -240,8 +240,8 @@ async function searchUsers(q, box) {
 const sweepOnly = (t) => t.target === 'AllTenants' || (t.sweep && !state.tenant);
 function openTask(t) {
   if (!state.tenant && !sweepOnly(t)) { toast('Pick a client first.'); return; }
-  if ((t.target === 'User' || t.target === 'Mailbox') && !state.user) { toast('Find and pick a user first.'); state.task = null; render(); return; }
-  state.task = t; state.preflight = null; state.run = null; state.lastText = '';
+  if ((t.target === 'User' || t.target === 'Mailbox') && !state.user && !t.bulk) { toast('Find and pick a user first.'); state.task = null; render(); return; }
+  state.task = t; state.preflight = null; state.run = null; state.lastText = ''; state.bulk = null;
   render();
 }
 
@@ -254,6 +254,7 @@ function renderTask(m) {
     !t.permitted ? el('p', { class: 'error' }, 'Your GDAP roles in this client may not allow this task. It needs one of: ', t.roles.join(', ')) : null);
   const form = renderForm(t);
   const parts = [head, form];
+  if (t.bulk && state.tenant) parts.push(renderBulkCard(t));
   if (state.preflight) parts.push(renderPreflight());
   parts.push(el('div', { id: 'runArea' }));
   m.replaceChildren(...parts);
@@ -273,7 +274,7 @@ function renderForm(t) {
   });
   const ticket = el('input', { id: 'ticket', placeholder: 'Optional, stored in the local log only' });
   const isQuery = t.kind === 'query';
-  const only = sweepOnly(t);
+  const only = sweepOnly(t) || (t.target === 'User' && !state.user);
   const btn = only ? null : el('button', { onclick: () => isQuery ? runQuery() : runPreflight() }, isQuery ? 'Run (read-only)' : 'Check what will happen');
   const n = state.tenants.length;
   const sweepBtn = t.sweep ? el('button', { class: only ? '' : 'ghost', disabled: !n, onclick: () => runSweep() }, `Run for all clients (${n})`) : null;
@@ -462,9 +463,144 @@ function renderSweepArea(area) {
   area.replaceChildren(el('div', { class: 'card' }, el('h3', {}, `All clients: ${done} of ${total}`), parts));
 }
 
+// ---------- bulk from CSV ----------
+function renderBulkCard(t) {
+  const b = state.bulk;
+  const file = el('input', { type: 'file', accept: '.csv,text/csv', id: 'bulkFile' });
+  const template = () => {
+    const cols = ['User'].concat(arr(t.parameters).filter(p => p.Type !== 'password').map(p => p.Name));
+    const blob = new Blob([cols.join(',') + '\r\n'], { type: 'text/csv' });
+    const a = el('a', { href: URL.createObjectURL(blob), download: t.id + '.csv' }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const parts = [el('h3', {}, 'Bulk from a CSV'),
+    el('p', { class: 'muted small' }, 'One row per user, in a column called User (username or email). Other columns can be any field above by name (blank uses the value above), or a step by name with yes/no, or with the choices to tick separated by ";". Every row is checked first; nothing changes until you confirm.'),
+    el('div', { class: 'row' }, file, el('button', { class: 'ghost small', onclick: template }, 'Download template'),
+      el('button', { onclick: () => bulkPreview(t) }, 'Check every row (read-only)'))];
+  if (b) parts.push(renderBulkPreview(t));
+  return el('div', { class: 'card', id: 'bulkCard' }, parts);
+}
+
+async function bulkPreview(t) {
+  const f = $('bulkFile').files[0];
+  if (!f) { toast('Choose a CSV file first.'); return; }
+  let params; try { params = collectParams(); } catch (e) { toast(e.message); return; }
+  const csv = await f.text();
+  state.bulk = { status: 'running', rows: [], statusText: 'Starting...', picked: {}, open: {}, problems: [] };
+  state.run = null;
+  render();
+  try {
+    const run = await api('POST', '/api/bulk', { taskId: t.id, tenantId: state.tenant.TenantId, csv, parameters: params, ticket: ($('ticket') || {}).value || '' });
+    state.bulk.previewId = run.runId; state.bulk.total = run.rowCount;
+    const done = await waitForRun(run.runId, (ev) => {
+      if (ev.type === 'status') state.bulk.statusText = ev.message + '...';
+      if (ev.type === 'row') { state.bulk.rows.push(ev); if (ev.status === 'ready') state.bulk.picked[ev.number] = true; }
+      if (ev.type === 'error') state.bulk.problems.push(ev.message);
+      refreshBulk();
+    });
+    state.bulk.status = done.status;
+  } catch (e) {
+    state.bulk.status = 'failed';
+    state.bulk.problems.push(e.message);
+  }
+  refreshBulk();
+}
+function refreshBulk() { const c = $('bulkCard'); if (c && state.task) c.replaceWith(renderBulkCard(state.task)); }
+
+function renderBulkPreview(t) {
+  const b = state.bulk;
+  const parts = [];
+  if (b.status === 'running') parts.push(el('div', { class: 'status-line' }, b.statusText),
+    b.previewId ? el('button', { class: 'ghost small', onclick: () => api('POST', `/api/runs/${b.previewId}/stop`).catch(() => {}) }, 'Stop') : null);
+  b.problems.forEach(p => parts.push(el('div', { class: 'error', style: { whiteSpace: 'pre-line' } }, p)));
+  const label = { ready: 'ready', nothing: 'nothing to do', problem: 'fix the CSV', failed: 'check failed' };
+  const cls = { ready: 'ok', nothing: 'warn', problem: 'bad', failed: 'bad' };
+  const rows = b.rows.map(r => {
+    const on = arr(r.steps).filter(s => s.enabled && !s.locked).map(s => {
+      const picked = arr(s.choices).filter(c => c.Selected).map(c => c.Label);
+      return s.title + (picked.length ? ' (' + picked.join(', ') + ')' : '');
+    });
+    const warn = arr(r.card && r.card.Warnings).concat(arr(r.problems)).concat(r.error ? [r.error] : []);
+    const tick = el('input', { type: 'checkbox', checked: !!b.picked[r.number], disabled: r.status !== 'ready' || b.status === 'running',
+      onchange: (e) => { b.picked[r.number] = e.target.checked; refreshBulk(); } });
+    const out = [el('tr', {},
+      el('td', {}, tick), el('td', {}, String(r.number)),
+      el('td', {}, r.target && r.target.displayName && r.target.displayName !== r.user ? [r.target.displayName, el('div', { class: 'muted small' }, r.user)] : r.user),
+      el('td', {}, el('span', { class: 'pill ' + (cls[r.status] || '') }, label[r.status] || r.status)),
+      el('td', { class: 'small' }, on.length ? on.join(' · ') : el('span', { class: 'muted' }, 'no steps on'),
+        warn.map(w => el('div', { class: 'error' }, '⚠ ', w))),
+      el('td', {}, el('button', { class: 'ghost small', onclick: () => { b.open[r.number] = !b.open[r.number]; refreshBulk(); } }, b.open[r.number] ? 'Hide' : 'Steps')))];
+    if (b.open[r.number]) out.push(el('tr', {}, el('td', { colspan: 6 }, el('ul', { class: 'steps' }, arr(r.steps).map(s => el('li', { class: s.locked ? 'locked' : '' },
+      el('div', { class: 'step-head' }, el('span', { class: 'title' }, (s.enabled && !s.locked ? '☑ ' : '☐ ') + s.title), el('span', { class: 'state ' + s.state }, s.state)),
+      (s.reason || s.detail) ? el('div', { class: 'step-body' }, s.reason || s.detail) : null))))));
+    return out;
+  });
+  parts.push(el('table', {}, el('tr', {}, el('th', {}, ''), el('th', {}, '#'), el('th', {}, 'User'), el('th', {}, 'Check'), el('th', {}, 'Steps that will run'), el('th', {}, '')), rows));
+  if (b.status !== 'running' && b.previewId) {
+    const picked = b.rows.filter(r => b.picked[r.number]).map(r => r.number);
+    const n = picked.length;
+    const confirm = el('input', { id: 'bulkConfirm', placeholder: `Type ${n} to confirm`, style: { width: '160px' } });
+    const go = el('button', { class: t.destructive ? 'danger' : '', disabled: true, onclick: () => bulkRun(picked, false, Number(confirm.value)) }, `Run on ${n} user${n === 1 ? '' : 's'} in ${state.tenant.Name}`);
+    confirm.addEventListener('input', () => { go.disabled = !n || confirm.value.trim() !== String(n); });
+    parts.push(el('p', { class: 'muted small' }, `Second check: ${n} of ${b.rows.length} rows ticked. Each row is checked again on fresh data just before it runs.`),
+      el('div', { class: 'row' }, confirm, go, el('button', { class: 'ghost', disabled: !n, onclick: () => bulkRun(picked, true, 0) }, 'Dry run')));
+  }
+  return el('div', {}, parts);
+}
+
+async function bulkRun(rows, dry, confirm) {
+  state.run = { mode: 'bulk', dry, status: 'running', events: [], statusText: 'Starting...', open: {}, total: rows.length };
+  renderRunArea();
+  try {
+    const run = await api('POST', `/api/bulk/${state.bulk.previewId}/run`, { rows, dryRun: dry, confirm });
+    state.run.runId = run.runId;
+    const done = await waitForRun(run.runId, (ev) => {
+      state.run.events.push(ev);
+      if (ev.type === 'status') state.run.statusText = ev.message + '...';
+      renderRunArea();
+    });
+    state.run.status = done.status;
+    state.lastText = (await api('GET', `/api/runs/${run.runId}/text?secrets=1`)).text;
+  } catch (e) { state.run.status = 'failed'; state.run.events.push({ type: 'error', message: e.message }); }
+  renderRunArea();
+}
+
+function renderBulkRunArea(area) {
+  const r = state.run;
+  const rows = r.events.filter(e => e.type === 'row');
+  const parts = [];
+  if (r.status === 'running') parts.push(el('div', { class: 'status-line' }, r.statusText),
+    el('button', { class: 'ghost small', onclick: () => api('POST', `/api/runs/${r.runId}/stop`).catch(() => {}) }, 'Stop'));
+  r.events.filter(e => e.type === 'error').forEach(e => parts.push(el('div', { class: 'error' }, e.message)));
+  const label = { completed: 'done', completedWithErrors: 'some steps failed', failed: 'failed' };
+  const cls = { completed: 'ok', completedWithErrors: 'warn', failed: 'bad' };
+  parts.push(el('table', {}, el('tr', {}, el('th', {}, '#'), el('th', {}, 'User'), el('th', {}, 'Result'), el('th', {}, 'Steps'), el('th', {}, '')),
+    rows.map(x => {
+      const steps = arr(x.steps);
+      const out = [el('tr', {},
+        el('td', {}, String(x.number)), el('td', {}, x.user),
+        el('td', {}, el('span', { class: 'pill ' + (cls[x.status] || '') }, label[x.status] || x.status)),
+        el('td', { class: 'small' }, steps.map(s => el('span', { class: 'state ' + s.status, style: { marginRight: '6px' } }, s.title)), x.error ? el('div', { class: 'error' }, x.error) : null),
+        el('td', {}, el('button', { class: 'ghost small', onclick: () => { r.open[x.number] = !r.open[x.number]; renderRunArea(); } }, r.open[x.number] ? 'Hide' : 'Show'),
+          el('button', { class: 'ghost small', onclick: () => copyBulkRow(x.number) }, 'Copy')))];
+      if (r.open[x.number]) out.push(el('tr', {}, el('td', { colspan: 5 }, el('ul', { class: 'steps' }, steps.map(s => el('li', {},
+        el('div', { class: 'step-head' }, el('span', { class: 'title' }, s.title), el('span', { class: 'state ' + s.status }, s.status)),
+        (s.message || s.error) ? el('div', { class: 'step-body' }, [s.message, s.error].filter(Boolean).join('; ')) : null))))));
+      return out;
+    })));
+  if (r.status !== 'running' && state.lastText) parts.push(renderResult());
+  area.replaceChildren(el('div', { class: 'card' }, el('h3', {}, `${r.dry ? 'Bulk dry run' : 'Bulk run'}: ${rows.length} of ${r.total}`), parts));
+}
+async function copyBulkRow(n) {
+  const inc = $('incPw') ? $('incPw').checked : state.session.includePasswordInCopy !== false;
+  const t = await api('GET', `/api/runs/${state.run.runId}/text?row=${n}&secrets=${inc ? 1 : 0}`);
+  await navigator.clipboard.writeText(t.text);
+  toast('Copied');
+}
+
 function renderRunArea() {
   const area = $('runArea'); if (!area || !state.run) return;
   const r = state.run;
+  if (r.mode === 'bulk') return renderBulkRunArea(area);
   if (r.mode === 'sweep') return renderSweepArea(area);
   const live = r.events.filter(e => e.type === 'step');
   const errors = r.events.filter(e => e.type === 'error');

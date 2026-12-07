@@ -11,10 +11,10 @@ Status: `todo` / `in progress (thread)` / `done`.
 | # | Task id(s) | What | Connections | Notes | Status |
 |---|---|---|---|---|---|
 | 1.0 | `user.offboard` | Adam's offboarding order with the data-loss safeguard | Graph + Exchange | Foundation thread builds this | in progress (foundation) |
-| 1.1 | `user.card` (query) | User card: status, sign-in, licences (direct/group), groups, mailbox type and size, MFA methods, last sign-in, manager | Graph + Exchange | Return `Data.Sections`; last sign-in needs P1 (`signInActivity`), show "needs Entra ID P1" otherwise | todo |
-| 1.2 | `user.reset-password` | Microsoft-generated temp password (resetPassword, no body) or typed; force change at next sign-in; optional revoke sessions | Graph | Synced users: `onPrem` state, or generate locally if writeback; admins need Privileged Auth Admin | todo |
-| 1.3 | `user.reset-mfa` | List auth methods; remove all or chosen (choices) so the user re-registers; optional revoke sessions | Graph | Can't delete the default method until others are gone: delete non-default first | todo |
-| 1.4 | `user.block-signin`, `user.unblock-signin` | Toggle accountEnabled; block also revokes sessions | Graph | Synced users: `onPrem` | todo |
+| 1.1 | `user.card` (query) | User card: status, sign-in, licences (direct/group), groups, mailbox type and size, MFA methods, last sign-in, manager | Graph + Exchange | Return `Data.Sections`; last sign-in needs P1 (`signInActivity`), show "needs Entra ID P1" otherwise | done |
+| 1.2 | `user.reset-password` | Microsoft-generated temp password (resetPassword, no body) or typed; force change at next sign-in; optional revoke sessions | Graph | Synced users: `onPrem` state, or generate locally if writeback; admins need Privileged Auth Admin | done |
+| 1.3 | `user.reset-mfa` | List auth methods; remove all or chosen (choices) so the user re-registers; optional revoke sessions | Graph | Can't delete the default method until others are gone: delete non-default first | done |
+| 1.4 | `user.block-signin`, `user.unblock-signin` | Toggle accountEnabled; block also revokes sessions | Graph | Synced users: `onPrem` | done |
 | 1.5 | `user.alias` | Add or remove a proxy address on a verified domain; optionally make it primary | Exchange (+ Graph for domains) | Domain choice from `Get-MgDomain` equivalent via Graph `/domains`; synced users: on-prem | todo |
 | 1.6 | `user.licence` | Tick SKUs to add/remove with free counts; warn when none free or no usage location; group-based shown read-only | Graph | `assignLicense` | todo |
 | 1.7 | `mailbox.new-shared` | Name, address + domain, members with Full Access / Send As, hide from GAL | Exchange | `New-Mailbox -Shared` | todo |

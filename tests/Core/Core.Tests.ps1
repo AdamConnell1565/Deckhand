@@ -60,6 +60,13 @@ Describe 'Write-DeckhandLog' {
         ($lines -join "`n") | Should -Not -Match 'SuperSecret1|p@ss'
         ($lines[0] | ConvertFrom-Json).task | Should -Be 'user.offboard'
     }
+    It 'keeps entries with empty values (null, empty text, empty list)' {
+        $run = @{ RunId = 'r2'; TaskId = 't'; TenantName = 'T' }
+        Write-DeckhandLog -Run $run -Entry ([ordered]@{ event = 'step'; error = $null; message = ''; list = @() })
+        $line = Get-ChildItem (Get-DeckhandPath -Kind Logs) -Filter '*r2.jsonl' | Get-Content | ConvertFrom-Json
+        $line.event | Should -Be 'step'
+        $line.error | Should -BeNullOrEmpty
+    }
 }
 
 Describe 'Secrets' {

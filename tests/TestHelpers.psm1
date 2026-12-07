@@ -55,19 +55,27 @@ function Initialize-DeckhandTest {
     New-Item -ItemType Directory -Path $env:DECKHAND_DATA -Force | Out-Null
     if ($TasksPath) { $env:DECKHAND_TASKS = $TasksPath } else { Remove-Item Env:DECKHAND_TASKS -ErrorAction SilentlyContinue }
 
-    # Stand-ins declare the parameters Deckhand uses, so a Mock body can read them ($Identity, $Type, ...).
-    # Anything else lands in $Rest. Add a name to $script:StubParameters / $script:StubSwitches if you need it.
-    $paramText = (@($script:StubParameters | ForEach-Object { "[object]`$$_" }) + @($script:StubSwitches | ForEach-Object { "[switch]`$$_" }) +
-        '[Parameter(ValueFromRemainingArguments)][object[]]$Rest') -join ', '
     foreach ($name in $script:ExternalCommands) {
-        if (-not (Get-Command $name -ErrorAction SilentlyContinue) -or (Get-Command $name).CommandType -eq 'Function') {
-            $body = "throw 'Test called $name without mocking it.'"
-            Set-Item -Path "function:global:$name" -Value ([scriptblock]::Create("[CmdletBinding(SupportsShouldProcess)] param($paramText) $body"))
-        }
+        if (-not (Get-Command $name -ErrorAction SilentlyContinue) -or (Get-Command $name).CommandType -eq 'Function') { Reset-DeckhandStandIn -Name $name }
     }
     foreach ($m in 'Deckhand.Core', 'Deckhand.M365', 'Deckhand.Worker', 'Deckhand.Web') {
         Import-Module (Join-Path $script:Repo "src/$m/$m.psd1") -Force -Global
     }
+}
+
+function Reset-DeckhandStandIn {
+    <#
+    .SYNOPSIS
+        (Re)defines the global stand-in for an external cmdlet. Stand-ins declare the parameters Deckhand
+        uses ($script:StubParameters / $script:StubSwitches), so a Mock body or -ParameterFilter can read
+        $Identity, $Type, $Filter... directly; anything else lands in $Rest. Add names to those lists
+        (append only) when a task needs one.
+    #>
+    param([Parameter(Mandatory)][string]$Name)
+    $paramText = (@($script:StubParameters | ForEach-Object { "[object]`$$_" }) + @($script:StubSwitches | ForEach-Object { "[switch]`$$_" }) +
+        '[Parameter(ValueFromRemainingArguments)][object[]]$Rest') -join ', '
+    $body = "throw 'Test called $Name without mocking it.'"
+    Set-Item -Path "function:global:$Name" -Value ([scriptblock]::Create("[CmdletBinding(SupportsShouldProcess)] param($paramText) $body"))
 }
 
 function Remove-DeckhandTestData {
@@ -120,4 +128,4 @@ function New-GraphPage {
     $p
 }
 
-Export-ModuleMember -Function Initialize-DeckhandTest, Remove-DeckhandTestData, Get-DeckhandRepoPath, New-TestTenant, New-TestContext, Import-DeckhandTaskScript, New-GraphPage
+Export-ModuleMember -Function Initialize-DeckhandTest, Reset-DeckhandStandIn, Remove-DeckhandTestData, Get-DeckhandRepoPath, New-TestTenant, New-TestContext, Import-DeckhandTaskScript, New-GraphPage

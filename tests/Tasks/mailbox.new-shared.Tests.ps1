@@ -3,8 +3,6 @@ BeforeAll {
     Initialize-DeckhandTest
     . (Import-DeckhandTaskScript 'mailbox.new-shared')
 
-    function Get-RestArg { param($Rest, [string]$Name) for ($i = 0; $i -lt @($Rest).Count; $i++) { if ("$($Rest[$i])" -match "^-$Name`:?$") { return $Rest[$i + 1] } } }
-    function Test-RestSwitch { param($Rest, [string]$Name) @($Rest | Where-Object { "$_" -match "^-$Name`:?$" }).Count -gt 0 }
     function New-SharedContext { param([hashtable]$Parameters, [object[]]$Steps = @())
         $p = @{ DisplayName = 'Sales Team'; Address = 'sales'; FullAccess = ''; SendAs = ''; AutoMapping = $true; HideFromGal = $false }
         foreach ($k in $Parameters.Keys) { $p[$k] = $Parameters[$k] }
@@ -82,9 +80,9 @@ Describe 'mailbox.new-shared run' {
         $r = @(Invoke-Task -Context (New-SharedContext -Parameters @{ AutoMapping = $false } -Steps $steps))
         $r.id | Should -Be @('create', 'hide', 'fullAccess:bob@contoso.com', 'sendAs:bob@contoso.com')
         $r.status | Should -Be @('done', 'done', 'done', 'done')
-        Should -Invoke New-Mailbox -Times 1 -ParameterFilter { (Test-RestSwitch $Rest Shared) -and (Get-RestArg $Rest PrimarySmtpAddress) -eq 'sales@contoso.com' -and (Get-RestArg $Rest Name) -eq 'Sales Team' -and (Get-RestArg $Rest Alias) -eq 'sales' }
-        Should -Invoke Add-MailboxPermission -Times 1 -ParameterFilter { (Get-RestArg $Rest User) -eq 'bob@contoso.com' -and (Get-RestArg $Rest AutoMapping) -eq $false }
-        Should -Invoke Add-RecipientPermission -Times 1 -ParameterFilter { (Get-RestArg $Rest Trustee) -eq 'bob@contoso.com' }
+        Should -Invoke New-Mailbox -Times 1 -ParameterFilter { $Shared -and $PrimarySmtpAddress -eq 'sales@contoso.com' -and $Name -eq 'Sales Team' -and $Alias -eq 'sales' }
+        Should -Invoke Add-MailboxPermission -Times 1 -ParameterFilter { $User -eq 'bob@contoso.com' -and $AutoMapping -eq $false }
+        Should -Invoke Add-RecipientPermission -Times 1 -ParameterFilter { $Trustee -eq 'bob@contoso.com' }
     }
 
     It 'skips the other steps when creating fails' {

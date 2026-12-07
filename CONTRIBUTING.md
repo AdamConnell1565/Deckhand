@@ -54,7 +54,7 @@ A task is `tasks/<area.name>/` (lower case, e.g. `user.reset-password`) with two
     Description = 'Microsoft-generated temporary password, change required at next sign-in.'
     Target      = 'User'           # User | Mailbox | Group | Tenant | AllTenants | None
     Destructive = $false           # $true = typed confirmation before Run
-    Connections = @('Graph')       # Graph and/or Exchange; the host signs in for you
+    Connections = @('Graph')       # Graph, Exchange, SharePoint (SPO shell, needs Graph too); the host signs in for you
     GraphScopes = @('User.ReadWrite.All', 'UserAuthenticationMethod.ReadWrite.All')
     Roles       = @('User Administrator', 'Helpdesk Administrator', 'Password Administrator')  # any one; empty = read-only
     Keywords    = @('password', 'pw', 'reset')   # command bar matches

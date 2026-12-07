@@ -27,6 +27,8 @@ $script:ExternalCommands = @(
     'Get-HostedOutboundSpamFilterPolicy'
     'Get-MailboxRegionalConfiguration'
     'Get-AcceptedDomain'
+    # SharePoint Online Management Shell
+    'Connect-SPOService', 'Disconnect-SPOService', 'Get-SPOSite', 'Get-SPOUser', 'Set-SPOUser'
 )
 
 $script:StubParameters = @(
@@ -41,6 +43,8 @@ $script:StubParameters = @(
     'GrantSendOnBehalfTo', 'MessageCopyForSentAsEnabled', 'MessageCopyForSendOnBehalfEnabled'
     'AutoReplyState', 'InternalMessage', 'ExternalMessage', 'ExternalAudience', 'StartTime', 'EndTime'
     'FolderScope', 'IncludeOldestAndNewestItems', 'WindowsEmailAddress'
+    # SharePoint
+    'Url', 'ModernAuth', 'AuthenticationUrl', 'Site', 'LoginName', 'IsSiteCollectionAdmin', 'IncludePersonalSite', 'Limit'
 )
 $script:StubSwitches = @('NoWelcome', 'DisableWAM', 'Shared', 'BypassSecurityGroupManagerCheck', 'Force', 'Archive', 'IncludeInactiveMailbox', 'SendAs', 'SendOnBehalf')
 

@@ -47,7 +47,7 @@ function Invoke-DeckhandWorkerHost {
         Settings   = Get-DeckhandSetting
     }
 
-    $connected = @{ Graph = $false; Exchange = $false }
+    $connected = @{ Graph = $false; Exchange = $false; SharePoint = $false }
     $status = 'completed'
     try {
         Write-DeckhandLog -Run $logRun -Entry ([ordered]@{ event = 'start'; mode = $req.mode })
@@ -73,6 +73,17 @@ function Invoke-DeckhandWorkerHost {
             Write-DeckhandStatus -Message 'Connecting to Exchange Online'
             Connect-DeckhandExchange -Organization $org -UserPrincipalName $context.Tech
             $connected.Exchange = $true
+        }
+        if ($task.Connections -contains 'SharePoint') {
+            # SharePoint Online Management Shell, for what Graph can't do through GDAP (site admins on a
+            # OneDrive). Needs the SharePoint Administrator GDAP role.
+            if (-not $tenant.SharePointAdminUrl) {
+                if (-not $connected.Graph) { throw 'A SharePoint task must also list Graph in Connections.' }
+                $tenant.SharePointAdminUrl = Get-DeckhandSharePointAdminUrl -InitialDomain $tenant.InitialDomain
+            }
+            Write-DeckhandStatus -Message 'Connecting to SharePoint Online'
+            Connect-DeckhandSharePoint -AdminUrl $tenant.SharePointAdminUrl -TenantId $tenant.TenantId
+            $connected.SharePoint = $true
         }
 
         # Load the task's functions into this scope.
@@ -130,6 +141,7 @@ function Invoke-DeckhandWorkerHost {
         Write-DeckhandLog -Run $logRun -Entry ([ordered]@{ event = 'error'; error = $msg })
     } finally {
         if ($connected.Exchange) { try { Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue | Out-Null } catch { } }
+        if ($connected.SharePoint) { try { Disconnect-SPOService -ErrorAction SilentlyContinue | Out-Null } catch { } }
         # No Disconnect-MgGraph: it would clear the engineer's cached sign-in and force a new MFA
         # prompt on every run. The Graph session ends when this process exits.
         Write-DeckhandEvent -Event ([ordered]@{ type = 'end'; status = $status })

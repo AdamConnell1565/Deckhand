@@ -83,6 +83,25 @@ Describe 'Worker host (in process)' {
         } finally { $env:DECKHAND_TASKS = Join-Path $PSScriptRoot '..' 'fixtures' 'tasks' }
     }
 
+    It 'connects to SharePoint with the admin URL and disconnects afterwards' {
+        $dir = Join-Path $TestDrive 'tasks/test.sharepoint'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        "@{ Id='test.sharepoint'; Name='S'; Version='1.0.0'; Category='Reports'; Kind='query'; Target='Tenant'; Description='d'; Connections=@('Graph','SharePoint') }" | Set-Content (Join-Path $dir 'task.psd1')
+        'function Invoke-Query { param($Context) @{ Data = $Context.Tenant.SharePointAdminUrl } }' | Set-Content (Join-Path $dir 'task.ps1')
+        $env:DECKHAND_TASKS = Join-Path $TestDrive 'tasks'
+        try {
+            Mock -ModuleName Deckhand.Worker Connect-DeckhandGraph { @{ Account = 'tech@msp.example' } }
+            Mock -ModuleName Deckhand.Worker Get-DeckhandSharePointAdminUrl { 'https://fabrikam-admin.sharepoint.com' }
+            Mock -ModuleName Deckhand.Worker Connect-DeckhandSharePoint { }
+            Mock -ModuleName Deckhand.Worker Disconnect-SPOService { }
+            $f = New-RunFolder @{ mode = 'query'; taskId = 'test.sharepoint'; tenant = (New-TestTenant) }
+            Invoke-DeckhandWorkerHost -RunFolder $f
+            Should -Invoke -ModuleName Deckhand.Worker Connect-DeckhandSharePoint -Times 1 -ParameterFilter { $AdminUrl -eq 'https://fabrikam-admin.sharepoint.com' -and $TenantId -eq '11111111-2222-3333-4444-555555555555' }
+            Should -Invoke -ModuleName Deckhand.Worker Disconnect-SPOService -Times 1
+            (Get-Events $f | Where-Object type -eq 'data').data | Should -Be 'https://fabrikam-admin.sharepoint.com'
+        } finally { $env:DECKHAND_TASKS = Join-Path $PSScriptRoot '..' 'fixtures' 'tasks' }
+    }
+
     It 'reports a sign-in failure as an error event' {
         $dir = Join-Path $TestDrive 'tasks2/test.signin'
         New-Item -ItemType Directory -Path $dir -Force | Out-Null

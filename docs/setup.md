@@ -34,6 +34,11 @@ consented, Graph sign-in there fails with AADSTS65001 and Deckhand says so.
 
 Exchange Online needs no consent: Deckhand uses Microsoft's own Exchange app with `-DelegatedOrganization`.
 
+SharePoint Online (only OneDrive handover) also needs no consent: Deckhand uses the SharePoint Online
+Management Shell with the client's own sign-in address, as Microsoft's GDAP guidance says. It needs the
+**SharePoint Administrator** GDAP role. Graph can't do this one: delegated Graph only reaches files the
+engineer can already open, and GDAP roles can't open client files.
+
 ### 3. Optional: sign the scripts
 
 If Group Policy enforces **AllSigned**, sign every `.ps1`, `.psm1` and `.psd1` with the MSP's code-signing
@@ -56,3 +61,6 @@ between engineers.
   but Exchange Online may ask you to pick your account again for each run that touches mailboxes.
 - **ExchangeOnlineManagement 3.7 to 3.8 broke GDAP sign-in.** Version 3.9.2 is pinned with `-DisableWAM`
   (Settings > "Exchange sign-in without WAM"). Test any upgrade before changing `config/modules.psd1`.
+- **SharePoint Online module on PowerShell 7.** It is a Windows PowerShell module, so Deckhand imports it with
+  `-UseWindowsPowerShell` (a hidden Windows PowerShell 5.1 process). Check that the sign-in window appears
+  and that OneDrive handover works in a lab tenant before relying on it.

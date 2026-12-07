@@ -174,17 +174,46 @@ function renderTenantHome(m) {
 
 function renderUserCard() {
   const u = state.user;
-  const userTasks = state.tasks.filter(t => t.target === 'User' || t.target === 'Mailbox');
+  const userTasks = state.tasks.filter(t => (t.target === 'User' || t.target === 'Mailbox') && t.id !== 'user.card');
   return el('div', { class: 'card' },
     el('div', { class: 'row' }, el('h2', { style: { flex: 1 } }, u.displayName),
-      el('button', { class: 'ghost small', onclick: () => { state.user = null; render(); } }, 'Clear')),
+      el('button', { class: 'ghost small', onclick: () => { state.user = null; state.userCard = null; render(); } }, 'Clear')),
     el('div', { class: 'muted' }, u.userPrincipalName, u.jobTitle ? ' · ' + u.jobTitle : ''),
     el('div', {}, el('span', { class: 'pill ' + (u.accountEnabled ? 'ok' : 'bad') }, u.accountEnabled ? 'Sign-in allowed' : 'Sign-in blocked'),
       u.synced ? el('span', { class: 'pill warn' }, 'Synced from on-prem AD') : null,
       el('span', { class: 'pill' }, u.licensed ? 'Licensed' : 'No licence')),
+    renderUserDetails(),
     el('div', { class: 'tasks', style: { marginTop: '10px' } },
       userTasks.length ? userTasks.map(t => el('button', { class: 'ghost', disabled: !(t.permitted && t.valid), title: t.description, onclick: () => openTask(t) }, t.name))
         : el('span', { class: 'muted' }, 'No user tasks installed yet.')));
+}
+
+// Picking a user loads the full user card (user.card task) in the background, if it is installed.
+async function pickUser(u) {
+  state.user = u; state.userCard = null;
+  render();
+  const card = state.tasks.find(t => t.id === 'user.card');
+  if (!card || !card.valid) return;
+  const forUser = u.id;
+  state.userCard = { loading: true, status: 'Loading user details...' };
+  render();
+  try {
+    const run = await api('POST', '/api/runs', { taskId: 'user.card', mode: 'query', tenantId: state.tenant.TenantId, target: target() });
+    const done = await waitForRun(run.runId, (ev) => { if (ev.type === 'status' && state.userCard) { state.userCard.status = ev.message + '...'; } });
+    if (!state.user || state.user.id !== forUser) return;
+    const data = done.events.find(e => e.type === 'data');
+    const err = done.events.find(e => e.type === 'error');
+    state.userCard = data ? { data: data.data } : { error: err ? err.message : 'No details returned.' };
+  } catch (e) { state.userCard = { error: e.message }; }
+  if (!state.task) render();
+}
+
+function renderUserDetails() {
+  const c = state.userCard;
+  if (!c) return null;
+  if (c.loading) return el('div', { class: 'status-line' }, c.status);
+  if (c.error) return el('div', { class: 'error small' }, 'User details: ', c.error);
+  return el('div', { style: { marginTop: '10px' } }, renderData(c.data));
 }
 
 async function searchUsers(q, box) {
@@ -199,10 +228,10 @@ async function searchUsers(q, box) {
     const rows = arr(data && data.data);
     if (!rows.length) { box.replaceChildren(el('div', { class: 'muted' }, 'No users found.')); return; }
     box.replaceChildren(el('table', {}, el('tr', {}, el('th', {}, 'Name'), el('th', {}, 'Username'), el('th', {}, 'Status')),
-      rows.map(u => el('tr', { class: 'click', onclick: () => { state.user = u; render(); } },
+      rows.map(u => el('tr', { class: 'click', onclick: () => pickUser(u) },
         el('td', {}, u.displayName), el('td', {}, u.userPrincipalName),
         el('td', {}, u.accountEnabled ? 'Active' : 'Blocked', u.synced ? ' · synced' : '')))));
-    if (rows.length === 1) { state.user = rows[0]; render(); }
+    if (rows.length === 1) await pickUser(rows[0]);
   } catch (e) { box.replaceChildren(el('div', { class: 'error' }, e.message)); }
 }
 

@@ -9,7 +9,7 @@
     Target      = 'User'
     Destructive = $false
     Connections = @('Graph', 'Exchange')
-    GraphScopes = @('User.Read.All')
+    GraphScopes = @('Organization.Read.All')   # Graph only finds the tenant's .onmicrosoft.com domain for Exchange sign-in
     Roles       = @('Exchange Administrator', 'Exchange Recipient Administrator')
     Keywords    = @('alias', 'email address', 'proxy', 'smtp', 'primary address', 'reply address')
     Parameters  = @(

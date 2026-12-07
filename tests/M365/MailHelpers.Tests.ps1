@@ -42,8 +42,8 @@ Describe 'Resolve-DeckhandRecipient' {
         Mock -ModuleName Deckhand.M365 Get-EXORecipient { [pscustomobject]@{ Name = 'bob'; DisplayName = 'Bob Smith'; PrimarySmtpAddress = 'bob@contoso.com'; RecipientTypeDetails = 'UserMailbox'; ExternalDirectoryObjectId = 'oid-1' } }
         $r = Resolve-DeckhandRecipient -Identity 'Bob@contoso.com'
         $r.Identity | Should -Be 'bob@contoso.com'
-        $r.Keys | Should -Contain 'Bob Smith'
-        $r.Keys | Should -Contain 'oid-1'
+        $r.MatchNames | Should -Contain 'Bob Smith'
+        $r.MatchNames | Should -Contain 'oid-1'
     }
     It 'returns nothing when Exchange cannot find it or finds several' {
         Mock -ModuleName Deckhand.M365 Get-EXORecipient { throw "couldn't be found" }

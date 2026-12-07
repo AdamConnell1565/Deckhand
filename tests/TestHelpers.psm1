@@ -22,6 +22,10 @@ $script:ExternalCommands = @(
     'New-Mailbox', 'Get-MailboxAutoReplyConfiguration', 'Set-MailboxAutoReplyConfiguration'
     'Get-MailboxFolderPermission', 'Add-MailboxFolderPermission', 'Set-MailboxFolderPermission', 'Remove-MailboxFolderPermission'
     'Get-InboxRule', 'Get-OrganizationConfig', 'Get-TransportRule', 'Get-MailboxJunkEmailConfiguration'
+    'Get-MailboxFolderStatistics'
+    'Disable-InboxRule'
+    'Get-HostedOutboundSpamFilterPolicy'
+    'Get-MailboxRegionalConfiguration'
 )
 
 function Initialize-DeckhandTest {

@@ -7,7 +7,7 @@
 
 function Set-ExchangeStandIn {
     param([Parameter(Mandatory)][string]$Name, [string[]]$Parameters = @('Identity'))
-    $params = ($Parameters | ForEach-Object { "`$$_" }) + '[Parameter(ValueFromRemainingArguments)]$Rest'
+    $params = @($Parameters | ForEach-Object { "`$$_" }) + '[Parameter(ValueFromRemainingArguments)]$Rest'
     $body = "[CmdletBinding()] param($($params -join ', ')) throw 'Test called $Name without mocking it.'"
     Set-Item -Path "function:global:$Name" -Value ([scriptblock]::Create($body))
 }

@@ -62,6 +62,8 @@ Describe 'user.offboard' {
         Mock Get-DeckhandUserMailGroup { $script:groups }
         Mock Get-DeckhandMailboxInfo { $script:calls.Add('READ mailbox'); $script:mbx }
         Mock Get-Mailbox { [pscustomobject]@{ RecipientTypeDetails = $script:mbx.Type } }
+        Mock Get-Mailbox -ModuleName Deckhand.M365 { [pscustomobject]@{ RecipientTypeDetails = $script:mbx.Type } }
+        Mock Start-Sleep -ModuleName Deckhand.M365 { }
         Mock Set-Mailbox {
             $script:calls.Add("Set-Mailbox Type=$Type Hidden=$HiddenFromAddressListsEnabled")
             if ($Type -eq 'Shared' -and $script:convertWorks) { $script:mbx.Type = 'SharedMailbox' }

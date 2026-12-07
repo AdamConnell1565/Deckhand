@@ -222,7 +222,7 @@ function Invoke-Task {
     if ($hadMailbox) {
         if (& $on 'verifyShared') {
             Write-DeckhandStatus -Message 'Waiting for the mailbox to show as shared'
-            $type = Wait-OffboardShared -Identity $upn -TimeoutSeconds $timeout
+            $type = Wait-DeckhandMailboxType -Identity $upn -Type SharedMailbox -TimeoutSeconds $timeout
             $done.Shared = $type -eq 'SharedMailbox'
             if ($done.Shared) { New-DeckhandStepResult -Id verifyShared -Title 'Check the mailbox shows as shared' -Status done -Message 'Mailbox is shared' }
             else { New-DeckhandStepResult -Id verifyShared -Title 'Check the mailbox shows as shared' -Status failed -ErrorText "Still '$type' after $timeout seconds; licences were left alone" }
@@ -333,18 +333,4 @@ function Invoke-Task {
             New-DeckhandStepResult -Id finalCheck -Title 'Final check' -Status failed -ErrorText (Get-DeckhandErrorText -ErrorRecord $_)
         }
     }
-}
-
-function Wait-OffboardShared {
-    # Polls until RecipientTypeDetails reads SharedMailbox, or the timeout. Returns the last type seen.
-    param([string]$Identity, [int]$TimeoutSeconds = 300, [int]$IntervalSeconds = 10)
-    # Counts attempts rather than watching the clock, so tests with a mocked Start-Sleep finish instantly.
-    $attempts = [math]::Max(1, [math]::Ceiling($TimeoutSeconds / $IntervalSeconds) + 1)
-    $type = ''
-    for ($i = 0; $i -lt $attempts; $i++) {
-        try { $type = [string](Get-Mailbox -Identity $Identity -ErrorAction Stop).RecipientTypeDetails } catch { $type = 'unreadable' }
-        if ($type -eq 'SharedMailbox') { return $type }
-        if ($i -lt $attempts - 1) { Start-Sleep -Seconds $IntervalSeconds }
-    }
-    $type
 }

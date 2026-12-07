@@ -10,7 +10,7 @@ Status: `todo` / `in progress (thread)` / `done`.
 
 | # | Task id(s) | What | Connections | Notes | Status |
 |---|---|---|---|---|---|
-| 1.0 | `user.offboard` | Adam's offboarding order with the data-loss safeguard | Graph + Exchange | Foundation thread builds this | in progress (foundation) |
+| 1.0 | `user.offboard` | Adam's offboarding order with the data-loss safeguard | Graph + Exchange | Foundation thread builds this | done |
 | 1.1 | `user.card` (query) | User card: status, sign-in, licences (direct/group), groups, mailbox type and size, MFA methods, last sign-in, manager | Graph + Exchange | Return `Data.Sections`; last sign-in needs P1 (`signInActivity`), show "needs Entra ID P1" otherwise | done |
 | 1.2 | `user.reset-password` | Microsoft-generated temp password (resetPassword, no body) or typed; force change at next sign-in; optional revoke sessions | Graph | Synced users: `onPrem` state, or generate locally if writeback; admins need Privileged Auth Admin | done |
 | 1.3 | `user.reset-mfa` | List auth methods; remove all or chosen (choices) so the user re-registers; optional revoke sessions | Graph | Can't delete the default method until others are gone: delete non-default first | done |
@@ -31,7 +31,7 @@ Status: `todo` / `in progress (thread)` / `done`.
 | 2.5 | `mailbox.calendar-permissions` | Grant/change/remove calendar access | Exchange | `*-MailboxFolderPermission` on `<upn>:\Calendar` (localised folder name: resolve via `Get-MailboxFolderStatistics`) | done |
 | 2.6 | `mailbox.forwarding` | Set/clear forwarding, warn on external | Exchange | | done |
 | 2.7 | `mailbox.auto-reply` | Set, schedule, clear OOO | Exchange | | done |
-| 2.8 | `mailbox.convert` | User to shared / shared to user, same safeguard as offboarding | Exchange + Graph | Reuse the offboarding safeguard helper (`Test-DeckhandSharedMailboxSafe`, added by 1.0) | todo |
+| 2.8 | `mailbox.convert` | User to shared / shared to user, same safeguard as offboarding | Exchange + Graph | Reuse the offboarding safeguard helper (`Test-DeckhandSharedMailboxSafe`, added by 1.0) | done |
 | 2.9 | `sharepoint.access` | Add a user to a site's members/owners/visitors through its M365 group or SharePoint group | Graph | | done (members/owners via the M365 group; Visitors and sites without a group are manual: Graph cannot change SharePoint groups) |
 
 ## Phase 3: security checks and licence reports (all read-only `query` tasks)

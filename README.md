@@ -12,6 +12,18 @@ result comes out as plain text to paste into an Autotask time entry.
 
 ## Install (once, no admin rights)
 
+**One command.** Open a normal PowerShell window (not as admin) and paste:
+
+```powershell
+irm https://raw.githubusercontent.com/AdamConnell1565/deckhand/main/install.ps1 | iex
+```
+
+It downloads the latest Deckhand into `%LOCALAPPDATA%\Deckhand\app`, then runs the setup below for you.
+Run the same command again to update: your settings, logs and client profiles are kept, and so are the
+downloaded PowerShell and modules. This only works while the GitHub repository is public.
+
+**By hand** (private repo, or no internet access to GitHub raw files):
+
 1. Copy or clone this folder somewhere you own, e.g. `%LOCALAPPDATA%\Deckhand\app`.
 2. Double-click **Install-Deckhand.cmd**. It downloads portable PowerShell 7 if you don't have it, saves the
    pinned modules into the app folder, and adds Start menu and desktop shortcuts. Re-run it after updating

@@ -656,7 +656,7 @@ async function renderSettings(m) {
     const v = {};
     for (const k of ['ClientId', 'PartnerTenantId', 'AccentColor']) v[k] = $('s_' + k).value.trim();
     for (const k of ['LogRetentionDays', 'IdleTimeoutMinutes']) v[k] = Number($('s_' + k).value);
-    for (const k of ['ExchangeDisableWAM', 'IncludePasswordInCopy']) v[k] = $('s_' + k).checked;
+    for (const k of ['ExchangeDisableWAM', 'GraphDisableWAM', 'IncludePasswordInCopy']) v[k] = $('s_' + k).checked;
     v.ConfirmationStyle = style.value;
     try { await api('POST', '/api/settings', v); state.session = await api('GET', '/api/session'); toast('Saved'); } catch (e) { toast(e.message, 5000); }
   };
@@ -667,6 +667,7 @@ async function renderSettings(m) {
       el('label', {}, 'Destructive task confirmation'), style,
       f('IncludePasswordInCopy', 'Include passwords in copied text by default', '', 'bool'),
       f('ExchangeDisableWAM', 'Exchange sign-in without WAM (GDAP fix)', '', 'bool'),
+      f('GraphDisableWAM', 'Graph sign-in in the browser, not WAM', '', 'bool'),
       f('LogRetentionDays', 'Keep logs for (days)'),
       f('IdleTimeoutMinutes', 'Close after idle (minutes)'),
       f('AccentColor', 'Accent colour'),

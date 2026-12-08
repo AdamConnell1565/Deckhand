@@ -33,13 +33,13 @@ function Invoke-DeckhandApi {
             }
             '^GET /settings$' {
                 $s = Get-DeckhandSetting
-                $keys = 'ClientId', 'PartnerTenantId', 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'IncludePasswordInCopy', 'RequireSignedTasks'
+                $keys = 'ClientId', 'PartnerTenantId', 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'GraphDisableWAM', 'IncludePasswordInCopy', 'RequireSignedTasks'
                 $out = [ordered]@{}; foreach ($k in $keys) { $out[$k] = $s[$k] }
                 $out.LogFolder = Get-DeckhandPath -Kind Logs
                 return & $ok $out
             }
             '^POST /settings$' {
-                $allowed = 'ClientId', 'PartnerTenantId', 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'IncludePasswordInCopy'
+                $allowed = 'ClientId', 'PartnerTenantId', 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'GraphDisableWAM', 'IncludePasswordInCopy'
                 $v = @{}
                 foreach ($k in $Body.Keys) { if ($k -in $allowed) { $v[$k] = $Body[$k] } }
                 if ($v.ClientId -and $v.ClientId -notmatch '^[0-9a-fA-F-]{36}$') { return & $bad 400 'Client ID must be a GUID.' }

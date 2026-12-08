@@ -18,6 +18,7 @@ function Get-DeckhandSetting {
         AccentColor           = '#4cc2ff'
         IdleTimeoutMinutes    = 30
         ExchangeDisableWAM    = $true
+        GraphDisableWAM       = $true      # browser sign-in for Graph (WAM needs a console window and the broker redirect URI)
         IncludePasswordInCopy = $true
         RequireSignedTasks    = $false      # turn on once the MSP signs task folders
         ShareMailboxLimitGB   = 50

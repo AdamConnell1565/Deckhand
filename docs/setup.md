@@ -10,6 +10,10 @@ Entra admin centre > App registrations > New registration:
 - Supported account types: **Accounts in any organizational directory (multitenant)**
 - Redirect URI: platform **Public client/native (mobile & desktop)**, value `http://localhost`
 - Authentication > Advanced settings > **Allow public client flows: Yes**. No client secret or certificate.
+- Graph sign-in: Microsoft.Graph.Authentication 2.34+ uses WAM on Windows by default, which needs the redirect URI
+  `ms-appx-web://Microsoft.AAD.BrokerPlugin/<client id>` (else AADSTS50011) and a visible console window. Deckhand
+  turns WAM off for its own app and signs in through the browser (Settings > "Graph sign-in in the browser"),
+  so `http://localhost` is enough. Add the broker URI as well only if you want to switch WAM back on.
 
 API permissions (all **Delegated**, Microsoft Graph). The source of truth is `config/graph-scopes.psd1`;
 a test fails if a task asks for a scope that isn't there or this table misses one. Adding scopes later means
@@ -82,6 +86,8 @@ between engineers.
   has a `-DisableWAM` switch (7.8.1-preview and later) that Deckhand does not pass yet.
 - **ExchangeOnlineManagement 3.7 to 3.8 broke GDAP sign-in.** Version 3.9.2 is pinned with `-DisableWAM`
   (Settings > "Exchange sign-in without WAM"). Test any upgrade before changing `config/modules.psd1`.
+  Microsoft will enforce stricter sign-in from 31 March 2027: versions older than 3.10.1 may then fail
+  interactive sign-in with WAM turned off. Test 3.10.1+ with GDAP in a lab tenant and move the pin before then.
 - **SharePoint Online module on PowerShell 7.** It is a Windows PowerShell module, so Deckhand imports it with
   `-UseWindowsPowerShell` (a hidden Windows PowerShell 5.1 process). Check that the sign-in window appears
   and that OneDrive handover works in a lab tenant before relying on it.

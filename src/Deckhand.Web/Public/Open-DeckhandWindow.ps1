@@ -14,7 +14,19 @@ function Open-DeckhandWindow {
         ) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
         if ($edge) {
             $profileDir = Join-Path (Get-DeckhandPath -Kind Data) 'edge-profile'
-            Start-Process -FilePath $edge -ArgumentList "--app=$Url", "--user-data-dir=`"$profileDir`"", '--window-size=1400,900', '--no-first-run'
+            # Own profile folder, never the engineer's personal Edge profile. Sync is turned off for it,
+            # and Edge's automatic sign-in with the Windows account is turned off where Edge honours the
+            # switch (unverified; unknown feature names are ignored. The documented way is the ImplicitSignInEnabled policy, which needs admin).
+            $edgeArgs = @(
+                "--app=$Url"
+                "--user-data-dir=`"$profileDir`""
+                '--window-size=1400,900'
+                '--no-first-run'
+                '--no-default-browser-check'
+                '--disable-sync'
+                '--disable-features=msImplicitSignin'
+            )
+            Start-Process -FilePath $edge -ArgumentList $edgeArgs
             return
         }
     }

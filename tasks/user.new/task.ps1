@@ -41,6 +41,59 @@ function Get-NewStarterGroupNote {
     $parts -join '; '
 }
 
+function Get-NewStarterSiteGroupStep {
+    # One step for every typed site that has no Microsoft 365 group: each site's SharePoint groups are choices,
+    # with its Members group ticked. Without SharePoint Administrator the step is not permitted.
+    param([hashtable]$Context, [object[]]$Sites)
+    $title = 'Add to SharePoint site groups'
+    $links = ($Sites | ForEach-Object { "$(([string]$_.webUrl).TrimEnd('/'))/_layouts/15/user.aspx" }) -join ', '
+    $roles = @($Context.Tenant.Roles | Where-Object { $_ })
+    if ($roles.Count -and -not (Test-DeckhandRole -Granted $roles -AnyOf 'SharePoint Administrator')) {
+        return New-DeckhandStep -Id sharepointGroups -Title $title -State notPermitted -RequiredRoles 'SharePoint Administrator' `
+            -Reason "These sites have no Microsoft 365 group, so access is through SharePoint groups, which needs the SharePoint Administrator GDAP role. Without it, add them by hand: $links"
+    }
+    try {
+        Write-DeckhandStatus 'Connecting to SharePoint Online'
+        Connect-DeckhandSharePointOnDemand -Tenant $Context.Tenant
+    } catch {
+        return New-DeckhandStep -Id sharepointGroups -Title $title -State blocked -RequiredRoles 'SharePoint Administrator' `
+            -Reason "Couldn't connect to SharePoint ($(Get-DeckhandErrorText -ErrorRecord $_)). Add them by hand: $links"
+    }
+    $choices = [Collections.Generic.List[object]]::new()
+    $unclear = [Collections.Generic.List[string]]::new()
+    foreach ($site in $Sites) {
+        $url = ([string]$site.webUrl).TrimEnd('/')
+        try { $groups = @(Get-DeckhandSiteGroup -SiteUrl $url) }
+        catch { $unclear.Add("$($site.displayName): couldn't read its groups ($(Get-DeckhandErrorText -ErrorRecord $_))"); continue }
+        if (-not @($groups | Where-Object Kind -eq 'Members').Count) { $unclear.Add("$($site.displayName): tick the group to use") }
+        foreach ($g in $groups) {
+            $roleText = if (@($g.Roles).Count) { " ($(@($g.Roles) -join ', '))" } else { '' }
+            $choices.Add(@{ Id = "$url|$($g.Title)"; Label = "$($site.displayName): $($g.Title)$roleText"; Value = @{ site = $url; siteName = [string]$site.displayName; group = $g.Title }
+                            Selected = ($g.Kind -eq 'Members'); Locked = $false; Note = '' })
+        }
+    }
+    if (-not $choices.Count) {
+        return New-DeckhandStep -Id sharepointGroups -Title $title -State blocked -RequiredRoles 'SharePoint Administrator' -Reason "$($unclear -join '; '). Add them by hand: $links"
+    }
+    $p = @{ Id = 'sharepointGroups'; Title = $title; RequiredRoles = 'SharePoint Administrator'; Choices = $choices.ToArray(); ChoiceMode = 'multi'
+            Undo = 'Remove them from the SharePoint group'; Detail = 'Sites without a Microsoft 365 group. Members can edit; tick another group for other access' }
+    if ($unclear.Count) { $p.State = 'ask'; $p.Reason = $unclear -join '; ' }
+    New-DeckhandStep @p
+}
+
+function Add-NewStarterToSiteGroup {
+    # SharePoint may not know a brand-new account for a few minutes, so "not found" is retried.
+    param([string]$SiteUrl, [string]$Group, [string]$Upn, [int]$Tries = 10, [int]$WaitSeconds = 30)
+    for ($i = 1; ; $i++) {
+        try { Add-SPOUser -Site $SiteUrl -LoginName $Upn -Group $Group -ErrorAction Stop | Out-Null; return }
+        catch {
+            if ($i -ge $Tries -or "$_" -notmatch '(cannot|could not|can''t) be found|not found|does not exist') { throw }
+            Write-DeckhandStatus "Waiting for SharePoint to see the new account ($i of $Tries)"
+            Start-Sleep -Seconds $WaitSeconds
+        }
+    }
+}
+
 function Invoke-Preflight {
     param([hashtable]$Context)
     $P = $Context.Parameters
@@ -242,6 +295,7 @@ function Invoke-Preflight {
 
     # SharePoint sites typed by URL: group-connected sites are joined through their Microsoft 365 group.
     $spChoices = [Collections.Generic.List[object]]::new()
+    $spSites = [Collections.Generic.List[object]]::new()
     foreach ($url in Get-NewStarterLines $P.SharePointSites) {
         try {
             $u = [uri]$url
@@ -254,10 +308,13 @@ function Invoke-Preflight {
                 if ($inGroups) { $inGroups.Selected = -not $inGroups.Locked; $inGroups.Note += "; gives access to the $($site.displayName) site"; continue }
                 $spChoices.Add(@{ Id = $owner.id; Label = "$($site.displayName) ($($site.webUrl))"; Value = @{ kind = 'm365'; name = $site.displayName }; Selected = $true; Note = 'added as a member of the site''s Microsoft 365 group' })
             } else {
-                $spChoices.Add(@{ Id = $site.id; Label = "$($site.displayName) ($($site.webUrl))"; Selected = $false; Locked = $true; Note = 'not connected to a Microsoft 365 group: share the site with them in SharePoint' })
+                $spSites.Add($site)
             }
         } catch { $warnings.Add("SharePoint site '$url' was not found: $(Get-DeckhandErrorText -ErrorRecord $_)") }
     }
+    # Sites without a Microsoft 365 group: the site's own SharePoint groups (Members picked), through the
+    # SharePoint Online shell. Needs SharePoint Administrator; connected only when such a site is typed.
+    $spoStep = if ($spSites.Count) { Get-NewStarterSiteGroupStep -Context $Context -Sites $spSites.ToArray() } else { $null }
 
     if ($graphChoices.Count) {
         $steps.Add((New-DeckhandStep -Id groups -Title 'Add to groups' -RequiredRoles $script:GraphGroupRoles -Choices $graphChoices.ToArray() `
@@ -267,6 +324,7 @@ function Invoke-Preflight {
         $steps.Add((New-DeckhandStep -Id sharepoint -Title 'Give SharePoint access' -RequiredRoles $script:GraphGroupRoles -Choices $spChoices.ToArray() `
             -Enabled ([bool]@($spChoices | Where-Object Selected).Count) -Undo 'Remove from the site''s group'))
     }
+    if ($spoStep) { $steps.Add($spoStep) }
     if ($sigStep) { $steps.Add($sigStep) }
     if ($copy) { $notes.Add("SharePoint sites shared directly with $copyName (not through a group) are not copied.") }
 
@@ -445,6 +503,18 @@ function Invoke-Task {
             $res = Invoke-DeckhandStep -Id "${stepId}:$($g.Id)" -Title $title -Undo $s.undo -Action { Add-NewStarterToGroup -GroupId $g.Id -Info $g.Value -UserId $new.Id -Upn $new.Upn }
             if ($res.status -eq 'done') { [void]$added.Add($g.Id) }
             $res
+        }
+    }
+
+    if ($s = $byId.sharepointGroups) {
+        $i = 0
+        foreach ($g in & $picked $s) {
+            $i++
+            Invoke-DeckhandStep -Id "sharepointGroups:$i" -Title "Add to $($g.Value.group) on $($g.Value.siteName)" -Undo $s.undo -Action {
+                Connect-DeckhandSharePointOnDemand -Tenant $Context.Tenant
+                Add-NewStarterToSiteGroup -SiteUrl $g.Value.site -Group $g.Value.group -Upn $new.Upn
+                "Added to $($g.Value.group)"
+            }
         }
     }
 

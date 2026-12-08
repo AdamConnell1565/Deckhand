@@ -37,8 +37,8 @@ function Get-DeckhandMailboxInfo {
     $info.Forwarding = [string]($mbx.ForwardingSmtpAddress ?? $mbx.ForwardingAddress)
     try {
         $stats = Get-MailboxStatistics -Identity $Identity -ErrorAction Stop
-        $info.ItemBytes = ConvertTo-DeckhandBytes $stats.TotalItemSize
-        $info.DeletedBytes = ConvertTo-DeckhandBytes $stats.TotalDeletedItemSize
+        $info.ItemBytes = ConvertTo-DeckhandBytes $stats.TotalItemSize -Strict
+        $info.DeletedBytes = ConvertTo-DeckhandBytes $stats.TotalDeletedItemSize -Strict
         $info.SizeBytes = $info.ItemBytes + $info.DeletedBytes
     } catch {
         $info.Error = "Mailbox size could not be read: $(Get-DeckhandErrorText -ErrorRecord $_)"

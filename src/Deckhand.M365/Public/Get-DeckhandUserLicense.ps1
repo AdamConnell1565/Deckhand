@@ -20,7 +20,8 @@ function Get-DeckhandUserLicense {
         if (-not $bySku.Contains($id)) {
             $sku = $skuById[$id]
             $part = if ($sku) { $sku.skuPartNumber } else { $id }
-            $hasExchange = [bool](@($sku.servicePlans) | Where-Object { $_.servicePlanName -match '^EXCHANGE_S_(STANDARD|ENTERPRISE|DESKLESS|ESSENTIALS|FOUNDATION)' -or $_.servicePlanName -eq 'EXCHANGE_S_STANDARD_MIDMARKET' })
+            # Safeguard view: any Exchange plan, or a SKU we can't see, counts as Exchange-bearing.
+            $hasExchange = Test-DeckhandSkuHasExchange -Sku $sku -AnyExchangePlan
             $bySku[$id] = [ordered]@{ SkuId = $id; SkuPartNumber = $part; Name = (Get-DeckhandSkuName -SkuPartNumber $part); Direct = $false; Groups = @(); HasExchange = $hasExchange }
         }
         if ($st.assignedByGroup) { $bySku[$id].Groups += @{ Id = $st.assignedByGroup; Name = '' } } else { $bySku[$id].Direct = $true }

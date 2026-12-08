@@ -199,7 +199,7 @@ function Test-OffboardExternalAddress {
     param([string]$Address)
     $domain = ($Address -split '@')[-1].ToLowerInvariant()
     try {
-        $domains = @(Invoke-DeckhandGraph -Uri '/v1.0/domains?$select=id,isVerified' -All | Where-Object { $_.isVerified } | ForEach-Object { ([string]$_.id).ToLowerInvariant() })
+        $domains = @(Invoke-DeckhandGraph -Uri '/v1.0/domains?$select=id,isVerified' -All | ForEach-Object { $_ } | Where-Object { $_.isVerified } | ForEach-Object { ([string]$_.id).ToLowerInvariant() })
         return $domains -notcontains $domain
     } catch { return $true }
 }
@@ -283,7 +283,9 @@ function Invoke-Task {
             foreach ($c in $chosen) { New-DeckhandStepResult -Id "removeLicences:$($c.Id)" -Title "Remove licence $($c.Label)" -Status skipped -Message 'The mailbox did not show as shared, so licences were left alone' }
         } else {
             # Fresh read: the safeguard decides on the state now, not the state at preflight.
-            $safe = if ($hadMailbox) { Test-DeckhandSharedMailboxSafe -Mailbox (Get-DeckhandMailboxInfo -Identity $upn) -LimitGB $limitGB } else { @{ Safe = $true; Reasons = @() } }
+            $safe = if ($hadMailbox) { Test-DeckhandSharedMailboxSafe -Mailbox (Get-DeckhandMailboxInfo -Identity $upn) -LimitGB $limitGB }
+                elseif ($st.Mailbox.Error) { @{ Safe = $false; Reasons = @("the mailbox could not be read ($($st.Mailbox.Error))") } }
+                else { @{ Safe = $true; Reasons = @() } }
             foreach ($c in $chosen) {
                 $lic = $st.Licences | Where-Object { $_.SkuId -eq $c.Id } | Select-Object -First 1
                 $title = "Remove licence $($c.Label)"

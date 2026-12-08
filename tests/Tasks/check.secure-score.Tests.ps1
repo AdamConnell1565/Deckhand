@@ -21,7 +21,7 @@ Describe 'check.secure-score' {
                 ) }
         } -ParameterFilter { $Uri -like '*secureScores*' }
         Mock Invoke-DeckhandGraph {
-            , @(
+            @(
                 @{ id = 'MFARegistrationV2'; title = 'Ensure all users can complete MFA'; maxScore = 9; userImpact = 'Moderate' }
                 @{ id = 'BlockLegacyAuthentication'; title = 'Enable policy to block legacy authentication'; maxScore = 8; userImpact = 'Low' }
                 @{ id = 'Done'; title = 'Done thing'; maxScore = 5 }
@@ -43,7 +43,7 @@ Describe 'check.secure-score' {
             @{ value = @(@{ createdDateTime = '2026-12-06T00:00:00Z'; currentScore = 1; maxScore = 30
                     controlScores = @(1..5 | ForEach-Object { @{ controlName = "c$_"; score = 0 } }) }) }
         } -ParameterFilter { $Uri -like '*secureScores*' }
-        Mock Invoke-DeckhandGraph { , @(1..5 | ForEach-Object { @{ id = "c$_"; title = "Control $_"; maxScore = $_ } }) } -ParameterFilter { $Uri -like '*ControlProfiles*' }
+        Mock Invoke-DeckhandGraph { @(1..5 | ForEach-Object { @{ id = "c$_"; title = "Control $_"; maxScore = $_ } }) } -ParameterFilter { $Uri -like '*ControlProfiles*' }
         $r = Invoke-Query -Context (New-TestContext -Parameters @{ Top = 2 })
         @($r.Data.action) | Should -Be @('Control 5', 'Control 4')
         $r.Text | Should -Not -Match 'Up|Down'

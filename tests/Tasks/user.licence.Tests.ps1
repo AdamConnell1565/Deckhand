@@ -14,7 +14,7 @@ AfterAll { Remove-DeckhandTestData }
 Describe 'user.licence preflight' {
     BeforeEach {
         Mock Invoke-DeckhandGraph { @{ id = 'u1'; displayName = 'Jane Doe'; usageLocation = $script:UsageLocation; accountEnabled = $true } } -ParameterFilter { $Uri -like '/v1.0/users/u1*' }
-        Mock Invoke-DeckhandGraph { , @(
+        Mock Invoke-DeckhandGraph { @(
             (New-Sku 'sku-bp' 'SPB' 10 7), (New-Sku 'sku-e3' 'SPE_E3' 5 5), (New-Sku 'sku-ex' 'EXCHANGESTANDARD' 2 0 'Warning'),
             (New-Sku 'sku-old' 'O365_BUSINESS' 0 0 'Suspended')) } -ParameterFilter { $Uri -like '*subscribedSkus*' }
         Mock Get-DeckhandUserLicense { $script:Current }

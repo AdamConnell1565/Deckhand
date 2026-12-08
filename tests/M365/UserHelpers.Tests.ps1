@@ -20,7 +20,7 @@ Describe 'New-DeckhandPassword' {
 
 Describe 'Get-DeckhandVerifiedDomain' {
     It 'puts the default first and drops unverified and routing domains' {
-        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { , @(
+        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { @(
             @{ id = 'contoso.onmicrosoft.com'; isDefault = $false; isInitial = $true; isVerified = $true }
             @{ id = 'contoso.mail.onmicrosoft.com'; isDefault = $false; isInitial = $false; isVerified = $true }
             @{ id = 'old.com'; isDefault = $false; isInitial = $false; isVerified = $false }

@@ -9,7 +9,7 @@ Describe 'check.risky-users' {
     It 'lists compromised first, then by risk level' {
         Mock Get-DeckhandEntraPlan { @{ Plan = 'P2'; HasP1 = $true; HasP2 = $true } }
         Mock Invoke-DeckhandGraph {
-            , @(
+            @(
                 @{ userDisplayName = 'Low'; userPrincipalName = 'low@contoso.com'; riskLevel = 'low'; riskState = 'atRisk'; riskLastUpdatedDateTime = '2026-12-01T10:00:00Z' }
                 @{ userDisplayName = 'High'; userPrincipalName = 'high@contoso.com'; riskLevel = 'high'; riskState = 'atRisk' }
                 @{ userDisplayName = 'Comp'; userPrincipalName = 'comp@contoso.com'; riskLevel = 'medium'; riskState = 'confirmedCompromised' }
@@ -28,7 +28,7 @@ Describe 'check.risky-users' {
     }
     It 'says No issues found and notes limited data without P2' {
         Mock Get-DeckhandEntraPlan { @{ Plan = 'Free'; HasP1 = $false; HasP2 = $false } }
-        Mock Invoke-DeckhandGraph { , @() }
+        Mock Invoke-DeckhandGraph { @() }
         $t = (Invoke-Query -Context (New-TestContext)).Text
         $t | Should -Match 'No issues found'
         $t | Should -Match 'not P2'

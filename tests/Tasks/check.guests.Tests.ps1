@@ -19,7 +19,7 @@ Describe 'check.guests' {
     It 'flags unaccepted invitations and unused guests with P1' {
         Mock Get-DeckhandEntraPlan { @{ Plan = 'P1'; HasP1 = $true; HasP2 = $false } }
         Mock Invoke-DeckhandGraph {
-            , @(
+            @(
                 (New-Guest 'active@ext.com')
                 (New-Guest 'pending@ext.com' -State PendingAcceptance -StateDaysAgo 60 -LastDaysAgo $null)
                 (New-Guest 'idle@ext.com' -LastDaysAgo 200)
@@ -37,7 +37,7 @@ Describe 'check.guests' {
     }
     It 'skips sign-in dates without P1 and says so' {
         Mock Get-DeckhandEntraPlan { @{ Plan = 'Free'; HasP1 = $false; HasP2 = $false } }
-        Mock Invoke-DeckhandGraph { , @(New-Guest 'idle@ext.com' -LastDaysAgo 200) } -ParameterFilter { $Uri -like "*/users?*Guest*" -and $Uri -notlike '*signInActivity*' }
+        Mock Invoke-DeckhandGraph { @(New-Guest 'idle@ext.com' -LastDaysAgo 200) } -ParameterFilter { $Uri -like "*/users?*Guest*" -and $Uri -notlike '*signInActivity*' }
         $r = Invoke-Query -Context (New-TestContext)
         $r.Text | Should -Match 'needs Entra ID P1'
         $r.Text | Should -Match 'No issues found'
@@ -46,7 +46,7 @@ Describe 'check.guests' {
     It 'flags open guest settings' {
         Mock Get-DeckhandEntraPlan { @{ Plan = 'Free'; HasP1 = $false; HasP2 = $false } }
         Mock Invoke-DeckhandGraph { @{ allowInvitesFrom = 'everyone'; guestUserRoleId = 'a0b1b346-4d3e-4e8b-98f8-753987be4970' } } -ParameterFilter { $Uri -like '*authorizationPolicy*' }
-        Mock Invoke-DeckhandGraph { , @() } -ParameterFilter { $Uri -like "*/users?*" }
+        Mock Invoke-DeckhandGraph { @() } -ParameterFilter { $Uri -like "*/users?*" }
         $r = Invoke-Query -Context (New-TestContext)
         $r.Text | Should -Match 'including other guests, can invite'
         $r.Text | Should -Match 'same directory access as members'

@@ -36,7 +36,6 @@ function Get-DeckhandLicenceReport {
     # Licences bought.
     $skus = [Collections.Generic.List[object]]::new()
     $nameById = @{}
-    # -All returns one array object: assign first, then @(), or the array ends up nested.
     $raw = Invoke-DeckhandGraph -Uri '/v1.0/subscribedSkus' -All
     foreach ($s in @($raw)) {
         if (-not $s -or $s.appliesTo -eq 'Company') { continue }

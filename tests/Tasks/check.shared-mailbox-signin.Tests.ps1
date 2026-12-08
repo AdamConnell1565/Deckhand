@@ -19,7 +19,7 @@ AfterAll { Remove-DeckhandTestData; Remove-Variable CT* -Scope Global -ErrorActi
 Describe 'check.shared-mailbox-signin' {
     BeforeEach {
         Mock-Graph { , $global:CTUsers } -ParameterFilter { $Uri -like '/v1.0/users?*' }
-        Mock-Graph { , @(@{ skuId = 'sku-ex2'; skuPartNumber = 'EXCHANGEENTERPRISE' }) } -ParameterFilter { $Uri -like '/v1.0/subscribedSkus*' }
+        Mock-Graph { @(@{ skuId = 'sku-ex2'; skuPartNumber = 'EXCHANGEENTERPRISE' }) } -ParameterFilter { $Uri -like '/v1.0/subscribedSkus*' }
         Mock Get-EXOMailbox {
             [pscustomobject]@{ DisplayName = 'Info'; PrimarySmtpAddress = 'info@contoso.com'; RecipientTypeDetails = 'SharedMailbox'; ExternalDirectoryObjectId = 'm1' }
             [pscustomobject]@{ DisplayName = 'Accounts'; PrimarySmtpAddress = 'accounts@contoso.com'; RecipientTypeDetails = 'SharedMailbox'; ExternalDirectoryObjectId = 'm2' }

@@ -4,7 +4,10 @@ function Invoke-DeckhandGraph {
         Calls Microsoft Graph and returns hashtables. The one way tasks talk to Graph.
     .DESCRIPTION
         Wraps Invoke-MgGraphRequest so tasks only need the Microsoft.Graph.Authentication module and
-        tests can mock one command. -All follows @odata.nextLink and returns the items of 'value'.
+        tests can mock one command. -All follows @odata.nextLink and writes the items of 'value' to the
+        pipeline one by one, exactly like a Mock that returns @(...) does. So `@(Invoke-DeckhandGraph ... -All)`
+        is always the list of items, and tests see the same shape as real runs (0 items = nothing,
+        1 item = that item). Wrap in @() before using .Count.
     .PARAMETER Uri
         Relative ('/v1.0/users/...') or absolute Graph URL.
     .PARAMETER Eventual
@@ -28,14 +31,12 @@ function Invoke-DeckhandGraph {
     $response = Invoke-MgGraphRequest @params
     if (-not $All) { return $response }
 
-    $items = [Collections.Generic.List[object]]::new()
     while ($response) {
-        foreach ($i in @($response.value)) { if ($null -ne $i) { $items.Add($i) } }
+        foreach ($i in @($response.value)) { if ($null -ne $i) { $i } }
         $next = $response.'@odata.nextLink'
         if (-not $next) { break }
         $params.Uri = $next
         $params.Remove('Body'); $params.Remove('ContentType')
         $response = Invoke-MgGraphRequest @params
     }
-    , $items.ToArray()
 }

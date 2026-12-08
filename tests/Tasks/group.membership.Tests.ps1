@@ -21,8 +21,8 @@ AfterAll { Restore-ExchangeStandIn; Remove-DeckhandTestData }
 Describe 'group.membership preflight' {
     BeforeEach {
         Mock Write-DeckhandStatus { }
-        # -All returns one array object (leading comma), like the real helper
-        Mock Invoke-DeckhandGraph { , @($script:DL, $script:Sec) } -ParameterFilter { $Uri -like '*/memberOf/*' }
+        # -All writes items one by one, like this mock
+        Mock Invoke-DeckhandGraph { @($script:DL, $script:Sec) } -ParameterFilter { $Uri -like '*/memberOf/*' }
         Mock Invoke-DeckhandGraph {
             $f = [uri]::UnescapeDataString($Uri)
             $hit = foreach ($g in $script:M365, $script:DL, $script:Sec, $script:Dyn, $script:OnPrem) { if ($f -match [regex]::Escape("'$($g.displayName)'") -or ($g.mail -and $f -match [regex]::Escape("'$($g.mail)'"))) { $g } }

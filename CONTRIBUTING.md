@@ -157,7 +157,9 @@ step list first, ticks the rows to run, and types the row count to confirm.
 ### Rules
 
 1. **Graph only through `Invoke-DeckhandGraph`** (`-All` pages, `-Eventual` adds ConsistencyLevel). That keeps
-   the worker to one Graph module and makes mocking one command.
+   the worker to one Graph module and makes mocking one command. `-All` writes items to the pipeline one by
+   one (0 items = nothing, 1 item = that item), so always use `@(Invoke-DeckhandGraph ... -All)` before `.Count`
+   or indexing. In tests, mock it with a plain `{ @(...) }`, never a leading comma: that is the real shape.
 2. **Exchange through the EXO cmdlets** (`Get-Mailbox`, ...), **Teams through the MicrosoftTeams cmdlets**
    (`Get-CsOnlineUser`, ...). If you use one not yet in `tests/TestHelpers.psm1` `$ExternalCommands`, append it
    (and any parameter name a mock filter needs to `$StubParameters` / `$StubSwitches`).

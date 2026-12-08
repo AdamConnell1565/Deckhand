@@ -15,7 +15,7 @@ function Invoke-Preflight {
     if (-not $location) { $location = 'GB' }
     if ($location -notmatch '^[A-Z]{2}$') { throw "Usage location '$location' must be a 2-letter country code, e.g. GB." }
     $u = Invoke-DeckhandGraph -Uri "/v1.0/users/$uid`?`$select=id,displayName,userPrincipalName,usageLocation,accountEnabled,userType"
-    $skus = Invoke-DeckhandGraph -Uri '/v1.0/subscribedSkus?$select=skuId,skuPartNumber,prepaidUnits,consumedUnits,capabilityStatus,appliesTo' -All   # -All returns the list as one array: don't wrap it in @()
+    $skus = Invoke-DeckhandGraph -Uri '/v1.0/subscribedSkus?$select=skuId,skuPartNumber,prepaidUnits,consumedUnits,capabilityStatus,appliesTo' -All
     $current = @(Get-DeckhandUserLicense -UserId $uid)
 
 

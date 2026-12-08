@@ -43,7 +43,7 @@ BeforeAll {
     )
 
     # Mock bodies run inside Deckhand.M365, so the fake tenant lives in globals. Like the real -All,
-    # each mock returns one array object (leading comma).
+    # each mock returns its items, like -All does.
     function script:Use-Tenant([object[]]$Skus, [object[]]$Users, [switch]$NoP1) {
         $global:LicTestSkus = @($Skus)
         $global:LicTestUsers = @($Users)

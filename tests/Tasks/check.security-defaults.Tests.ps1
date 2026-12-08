@@ -17,21 +17,21 @@ Describe 'check.security-defaults' {
 
     It 'flags no MFA enforcement at all' {
         Mock Invoke-DeckhandGraph { @{ isEnabled = $false } } -ParameterFilter { $Uri -like '*identitySecurityDefaults*' }
-        Mock Invoke-DeckhandGraph { , @() } -ParameterFilter { $Uri -like '*conditionalAccess*' }
+        Mock Invoke-DeckhandGraph { @() } -ParameterFilter { $Uri -like '*conditionalAccess*' }
         $r = Invoke-Query -Context (New-TestContext)
         $r.Text | Should -Match 'Security defaults: Off'
         $r.Text | Should -Match 'No MFA enforcement'
     }
     It 'is clean with security defaults on and no CA' {
         Mock Invoke-DeckhandGraph { @{ isEnabled = $true } } -ParameterFilter { $Uri -like '*identitySecurityDefaults*' }
-        Mock Invoke-DeckhandGraph { , @() } -ParameterFilter { $Uri -like '*conditionalAccess*' }
+        Mock Invoke-DeckhandGraph { @() } -ParameterFilter { $Uri -like '*conditionalAccess*' }
         $r = Invoke-Query -Context (New-TestContext)
         $r.Text | Should -Match 'Security defaults: On'
         $r.Text | Should -Match 'No issues found'
     }
     It 'is clean with MFA for all and a legacy block' {
         Mock Invoke-DeckhandGraph { @{ isEnabled = $false } } -ParameterFilter { $Uri -like '*identitySecurityDefaults*' }
-        Mock Invoke-DeckhandGraph { , @((New-Ca 'MFA all'), (New-Ca 'Block legacy' -Controls block -ClientApps exchangeActiveSync, other)) } -ParameterFilter { $Uri -like '*conditionalAccess*' }
+        Mock Invoke-DeckhandGraph { @((New-Ca 'MFA all'), (New-Ca 'Block legacy' -Controls block -ClientApps exchangeActiveSync, other)) } -ParameterFilter { $Uri -like '*conditionalAccess*' }
         $r = Invoke-Query -Context (New-TestContext)
         $r.Text | Should -Match '2 policies \(2 on'
         $r.Text | Should -Match 'No issues found'
@@ -40,7 +40,7 @@ Describe 'check.security-defaults' {
     It 'flags gaps, report-only policies and exclusions' {
         Mock Invoke-DeckhandGraph { @{ isEnabled = $false } } -ParameterFilter { $Uri -like '*identitySecurityDefaults*' }
         Mock Invoke-DeckhandGraph {
-            , @(
+            @(
                 (New-Ca 'MFA admins' -Users @() -Roles '62e90394-69f5-4237-9190-012177145e10')
                 (New-Ca 'MFA all (testing)' -State enabledForReportingButNotEnforced)
                 (New-Ca 'Block legacy' -Controls block -ClientApps exchangeActiveSync, other -ExcludeUsers 'u1', 'u2')

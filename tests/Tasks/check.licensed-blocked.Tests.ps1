@@ -24,7 +24,7 @@ AfterAll { Remove-DeckhandTestData; Remove-Variable CT* -Scope Global -ErrorActi
 Describe 'check.licensed-blocked' {
     BeforeEach {
         Mock-Graph { , $global:CTUsers } -ParameterFilter { $Uri -like '/v1.0/users?*' }
-        Mock-Graph { , @(@{ skuId = 'bp'; skuPartNumber = 'SPB' }, @{ skuId = 'visio'; skuPartNumber = 'VISIOCLIENT' }) } -ParameterFilter { $Uri -like '/v1.0/subscribedSkus*' }
+        Mock-Graph { @(@{ skuId = 'bp'; skuPartNumber = 'SPB' }, @{ skuId = 'visio'; skuPartNumber = 'VISIOCLIENT' }) } -ParameterFilter { $Uri -like '/v1.0/subscribedSkus*' }
         Mock-Graph { @{ displayName = 'Licence - BP' } } -ParameterFilter { $Uri -like '/v1.0/groups/g1*' }
         Mock Get-EXOMailbox { [pscustomobject]@{ DisplayName = 'Accounts'; RecipientTypeDetails = 'SharedMailbox'; ExternalDirectoryObjectId = 'u2' } }
     }
@@ -46,7 +46,7 @@ Describe 'check.licensed-blocked' {
     }
     }
     It 'skips Exchange when nobody is blocked with a licence' {
-        Mock-Graph { , @($global:CTUsers[2]) } -ParameterFilter { $Uri -like '/v1.0/users?*' }
+        Mock-Graph { @($global:CTUsers[2]) } -ParameterFilter { $Uri -like '/v1.0/users?*' }
         $r = Invoke-Query -Context (New-TestContext)
         Should -Invoke Get-EXOMailbox -Times 0
         $r.Text | Should -Match 'No issues found'

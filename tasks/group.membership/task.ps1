@@ -75,7 +75,6 @@ function Invoke-Preflight {
     if ($action -eq 'add' -and -not $names.Count) { throw 'Type at least one group name or email.' }
 
     Write-DeckhandStatus 'Reading their groups'
-    # -All returns the list as one array object, so assign it directly rather than wrapping it in @().
     $current = Invoke-DeckhandGraph -All -Uri "/v1.0/users/$userId/memberOf/microsoft.graph.group?`$select=$script:GroupSelect&`$top=999"
     $current = @($current | Where-Object { $_ })
     $memberIds = @{}

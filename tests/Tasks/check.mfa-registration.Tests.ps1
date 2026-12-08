@@ -23,7 +23,7 @@ Describe 'check.mfa-registration' {
         BeforeAll {
             Mock-Graph { , $global:CTUsers } -ParameterFilter { $Uri -like '/v1.0/users?*' }
             Mock-Graph {
-                , @(
+                @(
                     @{ id = 'u1'; isMfaRegistered = $true; methodsRegistered = @('microsoftAuthenticatorPush', 'mobilePhone') }
                     @{ id = 'u2'; isMfaRegistered = $false; methodsRegistered = @('email') }
                     @{ id = 'u3'; isMfaRegistered = $true; methodsRegistered = @('mobilePhone') }
@@ -54,8 +54,8 @@ Describe 'check.mfa-registration' {
         BeforeAll {
             Mock-Graph { , $global:CTUsers } -ParameterFilter { $Uri -like '/v1.0/users?*' }
             Mock-Graph { throw 'Authentication_RequestFromNonPremiumTenantOrB2CTenant: Neither tenant is B2C or tenant doesn''t have premium license' } -ParameterFilter { $Uri -like '*userRegistrationDetails*' }
-            Mock-Graph { , @(@{ '@odata.type' = '#microsoft.graph.passwordAuthenticationMethod' }, @{ '@odata.type' = '#microsoft.graph.microsoftAuthenticatorAuthenticationMethod' }) } -ParameterFilter { $Uri -eq '/v1.0/users/u1/authentication/methods' }
-            Mock-Graph { , @(@{ '@odata.type' = '#microsoft.graph.passwordAuthenticationMethod' }) } -ParameterFilter { $Uri -eq '/v1.0/users/u2/authentication/methods' }
+            Mock-Graph { @(@{ '@odata.type' = '#microsoft.graph.passwordAuthenticationMethod' }, @{ '@odata.type' = '#microsoft.graph.microsoftAuthenticatorAuthenticationMethod' }) } -ParameterFilter { $Uri -eq '/v1.0/users/u1/authentication/methods' }
+            Mock-Graph { @(@{ '@odata.type' = '#microsoft.graph.passwordAuthenticationMethod' }) } -ParameterFilter { $Uri -eq '/v1.0/users/u2/authentication/methods' }
             Mock-Graph { throw 'Forbidden' } -ParameterFilter { $Uri -eq '/v1.0/users/u3/authentication/methods' }
             $script:r = Invoke-Query -Context (New-TestContext)
         }
@@ -74,8 +74,8 @@ Describe 'check.mfa-registration' {
     }
 
     It 'says No issues found when everyone is registered' {
-        Mock-Graph { , @($global:CTUsers[0]) } -ParameterFilter { $Uri -like '/v1.0/users?*' }
-        Mock-Graph { , @(@{ id = 'u1'; isMfaRegistered = $true; methodsRegistered = @('microsoftAuthenticatorPush') }) } -ParameterFilter { $Uri -like '*userRegistrationDetails*' }
+        Mock-Graph { @($global:CTUsers[0]) } -ParameterFilter { $Uri -like '/v1.0/users?*' }
+        Mock-Graph { @(@{ id = 'u1'; isMfaRegistered = $true; methodsRegistered = @('microsoftAuthenticatorPush') }) } -ParameterFilter { $Uri -like '*userRegistrationDetails*' }
         $r = Invoke-Query -Context (New-TestContext)
         $r.Text | Should -Match 'No issues found\.'
     }

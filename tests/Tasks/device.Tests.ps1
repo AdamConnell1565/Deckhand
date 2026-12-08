@@ -10,7 +10,7 @@ BeforeAll {
     function Use-FakeDevices {
         Mock Get-DeckhandTargetUser -ModuleName Deckhand.M365 { New-FakeTarget }
         Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 {
-            , @(
+            @(
                 (New-FakeDevice 'd1' 'LAPTOP-JANE')
                 (New-FakeDevice 'd2' 'Jane iPhone' -Owner personal -Os iOS)
                 (New-FakeDevice 'd3' 'Old phone' -Agent eas -SyncDaysAgo 200)
@@ -56,7 +56,7 @@ Describe 'device.retire' {
     }
     It 'blocks devices that share a name' {
         Mock Get-DeckhandTargetUser -ModuleName Deckhand.M365 { New-FakeTarget }
-        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { , @((New-FakeDevice 'a' 'iPad'), (New-FakeDevice 'b' 'iPad')) }
+        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { @((New-FakeDevice 'a' 'iPad'), (New-FakeDevice 'b' 'iPad')) }
         $pre = Invoke-Preflight -Context (New-TestContext -Parameters @{ DeviceNames = 'iPad' })
         @($pre.Steps | Where-Object { $_.state -eq 'blocked' }).Count | Should -Be 2
     }

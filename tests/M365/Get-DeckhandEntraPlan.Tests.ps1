@@ -12,21 +12,21 @@ Describe 'Get-DeckhandEntraPlan' {
         }
     }
     It 'returns Free with only Business Standard' {
-        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { , @(New-Sku 'O365_BUSINESS_PREMIUM' 'EXCHANGE_S_STANDARD') }
+        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { @(New-Sku 'O365_BUSINESS_PREMIUM' 'EXCHANGE_S_STANDARD') }
         (Get-DeckhandEntraPlan).Plan | Should -Be 'Free'
     }
     It 'returns P1 with Business Premium' {
-        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { , @(New-Sku 'SPB' 'AAD_PREMIUM', 'INTUNE_A') }
+        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { @(New-Sku 'SPB' 'AAD_PREMIUM', 'INTUNE_A') }
         $p = Get-DeckhandEntraPlan
         $p.Plan | Should -Be 'P1'; $p.HasP1 | Should -BeTrue; $p.HasP2 | Should -BeFalse
     }
     It 'returns P2 with E5' {
-        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { , @(New-Sku 'SPE_E5' 'AAD_PREMIUM', 'AAD_PREMIUM_P2') }
+        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { @(New-Sku 'SPE_E5' 'AAD_PREMIUM', 'AAD_PREMIUM_P2') }
         $p = Get-DeckhandEntraPlan
         $p.Plan | Should -Be 'P2'; $p.HasP1 | Should -BeTrue
     }
     It 'ignores suspended SKUs and SKUs with no units' {
-        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { , @((New-Sku 'SPE_E5' 'AAD_PREMIUM_P2' 'Suspended'), (New-Sku 'SPB' 'AAD_PREMIUM' 'Enabled' 0)) }
+        Mock Invoke-DeckhandGraph -ModuleName Deckhand.M365 { @((New-Sku 'SPE_E5' 'AAD_PREMIUM_P2' 'Suspended'), (New-Sku 'SPB' 'AAD_PREMIUM' 'Enabled' 0)) }
         (Get-DeckhandEntraPlan).Plan | Should -Be 'Free'
     }
 }

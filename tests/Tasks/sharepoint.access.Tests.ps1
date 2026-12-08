@@ -18,7 +18,7 @@ BeforeAll {
         }
         Mock Invoke-DeckhandGraph { @{ webUrl = 'https://contoso.sharepoint.com/sites/Finance' } } -ParameterFilter { $Uri -like '*/groups/g-fin/sites/root*' }
         $m = @($Members | ForEach-Object { @{ id = $_ } }); $o = @($Owners | ForEach-Object { @{ id = $_ } })
-        # -All returns one array object, like the real helper
+        # -All writes items one by one, like this mock
         Mock Invoke-DeckhandGraph { , $m }.GetNewClosure() -ParameterFilter { $All -and $Uri -like '*/members?*' }
         Mock Invoke-DeckhandGraph { , $o }.GetNewClosure() -ParameterFilter { $All -and $Uri -like '*/owners?*' }
     }

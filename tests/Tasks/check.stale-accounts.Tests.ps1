@@ -23,7 +23,7 @@ Describe 'check.stale-accounts' {
     It 'flags old, never-used and skips recent, new, guests and disabled' {
         Mock Get-DeckhandEntraPlan { @{ Plan = 'P1'; HasP1 = $true; HasP2 = $false } }
         Mock Invoke-DeckhandGraph {
-            , @(
+            @(
                 (New-TestUser 'old@contoso.com' 200)
                 (New-TestUser 'recent@contoso.com' 5)
                 (New-TestUser 'never@contoso.com' $null -Licensed $false)
@@ -40,7 +40,7 @@ Describe 'check.stale-accounts' {
     }
     It 'includes guests and disabled accounts when asked' {
         Mock Get-DeckhandEntraPlan { @{ Plan = 'P1'; HasP1 = $true; HasP2 = $false } }
-        Mock Invoke-DeckhandGraph { , @((New-TestUser 'guest@ext.com' 300 -Type Guest), (New-TestUser 'off@contoso.com' 300 -Enabled $false)) }
+        Mock Invoke-DeckhandGraph { @((New-TestUser 'guest@ext.com' 300 -Type Guest), (New-TestUser 'off@contoso.com' 300 -Enabled $false)) }
         $r = Invoke-Query -Context (New-TestContext -Parameters @{ Days = 90; IncludeGuests = $true; IncludeDisabled = $true })
         @($r.Data).Count | Should -Be 2
         $r.Text | Should -Match 'guest'
@@ -48,7 +48,7 @@ Describe 'check.stale-accounts' {
     }
     It 'says No issues found when clean' {
         Mock Get-DeckhandEntraPlan { @{ Plan = 'P2'; HasP1 = $true; HasP2 = $true } }
-        Mock Invoke-DeckhandGraph { , @(New-TestUser 'recent@contoso.com' 1) }
+        Mock Invoke-DeckhandGraph { @(New-TestUser 'recent@contoso.com' 1) }
         (Invoke-Query -Context (New-TestContext)).Text | Should -Match 'No issues found'
     }
     It 'turns the Graph premium error into a needs-P1 line' {

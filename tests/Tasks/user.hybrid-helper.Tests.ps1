@@ -8,7 +8,7 @@ AfterAll { Remove-DeckhandTestData }
 Describe 'user.hybrid-helper' {
     BeforeEach {
         Mock Invoke-DeckhandGraph { @{ id = 'u1'; displayName = 'Jane Doe'; userPrincipalName = 'jane@contoso.com'; onPremisesSyncEnabled = $true; onPremisesSamAccountName = 'jdoe'; onPremisesDomainName = 'contoso.local' } } -ParameterFilter { $Uri -like '*/users/u1?*' }
-        Mock Invoke-DeckhandGraph { , @(
+        Mock Invoke-DeckhandGraph { @(
             @{ displayName = 'Sales Team'; onPremisesSyncEnabled = $true; onPremisesSamAccountName = 'SalesTeam' }
             @{ displayName = "O'Brien Project"; onPremisesSyncEnabled = $true }
             @{ displayName = 'Teams Group'; onPremisesSyncEnabled = $null }

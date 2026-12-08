@@ -3,7 +3,6 @@ function Invoke-Query {
     $notes = [Collections.Generic.List[string]]::new()
 
     $defs = @{}
-    # Invoke-DeckhandGraph -All returns the list as one array: assign it before looping.
     $definitions = Invoke-DeckhandGraph -Uri '/v1.0/roleManagement/directory/roleDefinitions?$select=id,displayName,templateId' -All
     foreach ($d in $definitions) {
         $defs[[string]$d.id] = $d.displayName

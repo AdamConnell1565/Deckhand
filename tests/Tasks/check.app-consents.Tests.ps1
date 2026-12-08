@@ -9,7 +9,7 @@ Describe 'check.app-consents' {
     BeforeEach {
         $ms = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a'
         Mock Invoke-DeckhandGraph {
-            , @(
+            @(
                 @{ id = 'graph'; appId = '00000003-0000-0000-c000-000000000000'; displayName = 'Microsoft Graph'; appOwnerOrganizationId = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a'
                     appRoles = @(@{ id = 'r-mailread'; value = 'Mail.Read' }, @{ id = 'r-userread'; value = 'User.Read.All' }) }
                 @{ id = 'teams'; appId = 'teams-app'; displayName = 'Microsoft Teams'; appOwnerOrganizationId = 'f8cdef31-a31e-4b4a-93e4-5f571e91255a' }
@@ -20,7 +20,7 @@ Describe 'check.app-consents' {
             )
         } -ParameterFilter { $Uri -like '*/servicePrincipals?*' }
         Mock Invoke-DeckhandGraph {
-            , @(
+            @(
                 @{ clientId = 'teams'; consentType = 'AllPrincipals'; scope = 'Mail.ReadWrite Files.ReadWrite.All' }
                 @{ clientId = 'shady'; consentType = 'Principal'; principalId = 'user-1'; scope = 'openid Mail.Read offline_access' }
                 @{ clientId = 'harmless'; consentType = 'AllPrincipals'; scope = 'User.Read' }
@@ -28,7 +28,7 @@ Describe 'check.app-consents' {
             )
         } -ParameterFilter { $Uri -like '*oauth2PermissionGrants*' }
         Mock Invoke-DeckhandGraph {
-            , @(@{ principalId = 'backup'; principalType = 'ServicePrincipal'; appRoleId = 'r-mailread' })
+            @(@{ principalId = 'backup'; principalType = 'ServicePrincipal'; appRoleId = 'r-mailread' })
         } -ParameterFilter { $Uri -like '*/servicePrincipals/graph/appRoleAssignedTo*' }
         Mock Invoke-DeckhandGraph { @{ defaultUserRolePermissions = @{ permissionGrantPoliciesAssigned = @('ManagePermissionGrantsForSelf.microsoft-user-default-legacy') } } } -ParameterFilter { $Uri -like '*authorizationPolicy*' }
     }
@@ -50,8 +50,8 @@ Describe 'check.app-consents' {
         @($r.Data.app) | Should -Contain 'Calendar sync'
     }
     It 'is clean when user consent is off and no risky apps' {
-        Mock Invoke-DeckhandGraph { , @(@{ clientId = 'harmless'; consentType = 'AllPrincipals'; scope = 'User.Read' }) } -ParameterFilter { $Uri -like '*oauth2PermissionGrants*' }
-        Mock Invoke-DeckhandGraph { , @() } -ParameterFilter { $Uri -like '*appRoleAssignedTo*' }
+        Mock Invoke-DeckhandGraph { @(@{ clientId = 'harmless'; consentType = 'AllPrincipals'; scope = 'User.Read' }) } -ParameterFilter { $Uri -like '*oauth2PermissionGrants*' }
+        Mock Invoke-DeckhandGraph { @() } -ParameterFilter { $Uri -like '*appRoleAssignedTo*' }
         Mock Invoke-DeckhandGraph { @{ defaultUserRolePermissions = @{ permissionGrantPoliciesAssigned = @() } } } -ParameterFilter { $Uri -like '*authorizationPolicy*' }
         $r = Invoke-Query -Context (New-TestContext)
         $r.Text | Should -Match 'User consent: off'

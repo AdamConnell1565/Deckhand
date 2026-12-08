@@ -22,7 +22,7 @@ AfterAll { Remove-DeckhandTestData; Remove-Variable CT* -Scope Global -ErrorActi
 
 Describe 'check.password-never-expires' {
     It 'flags never-expiring passwords as Medium when the tenant has an expiry policy' {
-        Mock-Graph { , @(@{ id = 'contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 90 }) } -ParameterFilter { $Uri -like '/v1.0/domains*' }
+        Mock-Graph { @(@{ id = 'contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 90 }) } -ParameterFilter { $Uri -like '/v1.0/domains*' }
         $r = Invoke-Query -Context (New-TestContext)
         $r.Text | Should -Match 'Medium: Ann Able \(ann@contoso.com\) is set to never expire, password \d+ days old'
         $r.Text | Should -Match 'Low: Ann Able .* hasn''t changed their password in \d+ days'
@@ -30,13 +30,13 @@ Describe 'check.password-never-expires' {
         $r.Text | Should -Not -Match 'Dee Gone'
     }
     It 'lists them as Info when passwords never expire tenant-wide' {
-        Mock-Graph { , @(@{ id = 'contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 2147483647 }) } -ParameterFilter { $Uri -like '/v1.0/domains*' }
+        Mock-Graph { @(@{ id = 'contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 2147483647 }) } -ParameterFilter { $Uri -like '/v1.0/domains*' }
         $r = Invoke-Query -Context (New-TestContext -Parameters @{ OldPasswordDays = 2000 })
         $r.Text | Should -Match 'No issues found'
         $r.Text | Should -Match 'Info: Ann Able .* \(matches the tenant policy\)'
     }
     It 'shows synced users in the table without flagging them' {
-        Mock-Graph { , @(@{ id = 'contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 90 }) } -ParameterFilter { $Uri -like '/v1.0/domains*' }
+        Mock-Graph { @(@{ id = 'contoso.com'; isVerified = $true; passwordValidityPeriodInDays = 90 }) } -ParameterFilter { $Uri -like '/v1.0/domains*' }
         $r = Invoke-Query -Context (New-TestContext)
         ($r.Data | Where-Object { $_.UPN -eq 'syd@contoso.com' }).Synced | Should -BeTrue
         $r.Text | Should -Not -Match '(High|Medium|Low|Info): Syd'

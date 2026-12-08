@@ -24,10 +24,10 @@ AfterAll { Remove-DeckhandTestData; Remove-Variable CT* -Scope Global -ErrorActi
 Describe 'check.admin-roles' {
     BeforeEach {
         Mock-Graph { , $global:CTUsers } -ParameterFilter { $Uri -like '/v1.0/users?*' }
-        Mock-Graph { , @(@{ id = 'd1'; displayName = 'Global Administrator'; templateId = $global:CTGA }, @{ id = 'd2'; displayName = 'User Administrator'; templateId = $global:CTUA }) } -ParameterFilter { $Uri -like '*roleDefinitions*' }
+        Mock-Graph { @(@{ id = 'd1'; displayName = 'Global Administrator'; templateId = $global:CTGA }, @{ id = 'd2'; displayName = 'User Administrator'; templateId = $global:CTUA }) } -ParameterFilter { $Uri -like '*roleDefinitions*' }
         Mock-Graph { throw 'The tenant needs an AAD Premium 2 license' } -ParameterFilter { $Uri -like '*roleEligibilitySchedules*' }
         Mock-Graph {
-            , @(
+            @(
                 @{ id = 'a1'; isMfaRegistered = $true; methodsRegistered = @('microsoftAuthenticatorPush') }
                 @{ id = 'a2'; isMfaRegistered = $false; methodsRegistered = @() }
                 @{ id = 'a3'; isMfaRegistered = $true; methodsRegistered = @('microsoftAuthenticatorPush') }
@@ -38,7 +38,7 @@ Describe 'check.admin-roles' {
 
     It 'flags admins without MFA, guest, synced and blocked admins, and lists apps' {
         Mock-Graph {
-            , @(
+            @(
                 (New-Assign $global:CTGA 'a1'), (New-Assign $global:CTGA 'a2'), (New-Assign $global:CTUA 'a3'),
                 (New-Assign $global:CTUA 'a4'), (New-Assign $global:CTUA 'a5'),
                 (New-Assign $global:CTUA 'sp1' '#microsoft.graph.servicePrincipal' 'Backup App')
@@ -57,24 +57,24 @@ Describe 'check.admin-roles' {
     }
 
     It 'warns about a single Global Administrator' {
-        Mock-Graph { , @((New-Assign $global:CTGA 'a1')) } -ParameterFilter { $Uri -like '*roleAssignments*' }
+        Mock-Graph { @((New-Assign $global:CTGA 'a1')) } -ParameterFilter { $Uri -like '*roleAssignments*' }
         $r = Invoke-Query -Context (New-TestContext)
         $r.Text | Should -Match 'Low: Only one Global Administrator'
     }
 
     It 'warns about five or more permanent Global Administrators' {
         $global:CTMany = 1..5 | ForEach-Object { @{ id = "g$_"; displayName = "GA $_"; userPrincipalName = "ga$_@contoso.com"; accountEnabled = $true; userType = 'Member' } }
-        Mock-Graph { , @($global:CTMany) } -ParameterFilter { $Uri -like '/v1.0/users?*' }
-        Mock-Graph { , @(1..5 | ForEach-Object { New-Assign $global:CTGA "g$_" }) } -ParameterFilter { $Uri -like '*roleAssignments*' }
-        Mock-Graph { , @(1..5 | ForEach-Object { @{ id = "g$_"; isMfaRegistered = $true } }) } -ParameterFilter { $Uri -like '*userRegistrationDetails*' }
+        Mock-Graph { @($global:CTMany) } -ParameterFilter { $Uri -like '/v1.0/users?*' }
+        Mock-Graph { @(1..5 | ForEach-Object { New-Assign $global:CTGA "g$_" }) } -ParameterFilter { $Uri -like '*roleAssignments*' }
+        Mock-Graph { @(1..5 | ForEach-Object { @{ id = "g$_"; isMfaRegistered = $true } }) } -ParameterFilter { $Uri -like '*userRegistrationDetails*' }
         $r = Invoke-Query -Context (New-TestContext)
         $r.Text | Should -Match 'Medium: 5 accounts are permanent Global Administrators'
     }
 
     It 'expands role-assignable groups and includes PIM eligible roles when available' {
-        Mock-Graph { , @((New-Assign $global:CTGA 'grp1' '#microsoft.graph.group' 'Tenant Admins')) } -ParameterFilter { $Uri -like '*roleAssignments*' }
-        Mock-Graph { , @((New-Assign $global:CTGA 'a1')) } -ParameterFilter { $Uri -like '*roleEligibilitySchedules*' }
-        Mock-Graph { , @(@{ id = 'a2' }) } -ParameterFilter { $Uri -like '/v1.0/groups/grp1/transitiveMembers*' }
+        Mock-Graph { @((New-Assign $global:CTGA 'grp1' '#microsoft.graph.group' 'Tenant Admins')) } -ParameterFilter { $Uri -like '*roleAssignments*' }
+        Mock-Graph { @((New-Assign $global:CTGA 'a1')) } -ParameterFilter { $Uri -like '*roleEligibilitySchedules*' }
+        Mock-Graph { @(@{ id = 'a2' }) } -ParameterFilter { $Uri -like '/v1.0/groups/grp1/transitiveMembers*' }
         $r = Invoke-Query -Context (New-TestContext)
         $viaGroup = $r.Data | Where-Object { $_.UPN -eq 'bob@contoso.com' }
         $viaGroup.Via | Should -Be 'Tenant Admins'

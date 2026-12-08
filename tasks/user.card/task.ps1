@@ -149,7 +149,7 @@ function Invoke-Query {
 
     # Groups (direct membership)
     $rows = try {
-        $groups = @(Invoke-DeckhandGraph -Uri "/v1.0/users/$id/memberOf/microsoft.graph.group?`$select=id,displayName,groupTypes,mailEnabled,securityEnabled" -All | Sort-Object { $_.displayName })
+        $groups = @(Invoke-DeckhandGraph -Uri "/v1.0/users/$id/memberOf/microsoft.graph.group?`$select=id,displayName,groupTypes,mailEnabled,securityEnabled" -All | ForEach-Object { $_ } | Sort-Object { $_.displayName })
         $text.Add("Groups: $(if ($groups.Count) { "$($groups.Count) ($(($groups | ForEach-Object displayName) -join ', '))" } else { 'none' }).")
         if ($groups.Count) { @($groups | ForEach-Object { & $row $_.displayName (Get-CardGroupKind $_) }) } else { @(& $row 'Groups' 'None') }
     } catch { @(& $fail 'Groups' $_) }

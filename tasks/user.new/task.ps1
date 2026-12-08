@@ -73,7 +73,7 @@ function Invoke-Preflight {
             $copy = Invoke-DeckhandGraph -Uri "/v1.0/users/$($found.id)?`$select=id,displayName,userPrincipalName,mail,jobTitle,department,companyName,officeLocation,streetAddress,city,state,postalCode,country,usageLocation,assignedLicenses"
             $copyName = [string]$copy.displayName
             Write-DeckhandStatus -Message "Reading $copyName's groups and licences"
-            $copyGroups = @(Invoke-DeckhandGraph -Uri "/v1.0/users/$($copy.id)/memberOf/microsoft.graph.group?`$select=id,displayName,mail,groupTypes,mailEnabled,securityEnabled,onPremisesSyncEnabled,assignedLicenses" -All)
+            $copyGroups = @(Invoke-DeckhandGraph -Uri "/v1.0/users/$($copy.id)/memberOf/microsoft.graph.group?`$select=id,displayName,mail,groupTypes,mailEnabled,securityEnabled,onPremisesSyncEnabled,assignedLicenses" -All | ForEach-Object { $_ })
             $copyLicences = @(Get-DeckhandUserLicense -UserId $copy.id)
             try { $copyManager = Invoke-DeckhandGraph -Uri "/v1.0/users/$($copy.id)/manager?`$select=id,displayName,userPrincipalName" } catch { $copyManager = $null }
         } catch {
@@ -142,11 +142,11 @@ function Invoke-Preflight {
     }
 
     # 4. Licences, with free counts.
-    $skus = @(Invoke-DeckhandGraph -Uri '/v1.0/subscribedSkus?$select=skuId,skuPartNumber,appliesTo,capabilityStatus,consumedUnits,prepaidUnits,servicePlans' -All)
+    $skus = @(Invoke-DeckhandGraph -Uri '/v1.0/subscribedSkus?$select=skuId,skuPartNumber,appliesTo,capabilityStatus,consumedUnits,prepaidUnits,servicePlans' -All | ForEach-Object { $_ })
     $skuNames = @{}; $skuExchange = @{}
     foreach ($s in $skus) {
         $skuNames[[string]$s.skuId] = Get-DeckhandSkuName -SkuPartNumber $s.skuPartNumber
-        $skuExchange[[string]$s.skuId] = [bool](@($s.servicePlans) | Where-Object { $_.servicePlanName -match '^EXCHANGE_S_(STANDARD|ENTERPRISE|DESKLESS|ESSENTIALS|FOUNDATION)' })
+        $skuExchange[[string]$s.skuId] = Test-DeckhandSkuHasExchange -Sku $s
     }
     $wantedSkus = @{}
     foreach ($l in $copyLicences | Where-Object { $_.Direct }) { $wantedSkus[[string]$l.SkuId] = "$copyName has it" }

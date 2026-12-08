@@ -44,7 +44,7 @@ function Invoke-Preflight {
         if ($hasExchange) {
             $steps.Add((New-DeckhandStep -Id assignLicence -Title 'Assign a licence' -State skipped -Reason 'Already has a licence with Exchange'))
         } else {
-            $skus = @(Invoke-DeckhandGraph -Uri '/v1.0/subscribedSkus?$select=skuId,skuPartNumber,prepaidUnits,consumedUnits,servicePlans' -All | Where-Object { Test-DeckhandSkuHasExchange -Sku $_ })
+            $skus = @(Invoke-DeckhandGraph -Uri '/v1.0/subscribedSkus?$select=skuId,skuPartNumber,prepaidUnits,consumedUnits,servicePlans' -All | ForEach-Object { $_ } | Where-Object { Test-DeckhandSkuHasExchange -Sku $_ })
             $choices = @(foreach ($s in $skus) {
                 $free = [int]$s.prepaidUnits.enabled - [int]$s.consumedUnits
                 [ordered]@{ Id = [string]$s.skuId; Label = "$(Get-DeckhandSkuName -SkuPartNumber $s.skuPartNumber) ($free free)"; Selected = $false; Locked = $free -le 0; Note = $(if ($free -le 0) { 'none free' } else { '' }) }

@@ -1,11 +1,11 @@
 @{
     Id          = 'sharepoint.access'
     Name        = 'SharePoint site access'
-    Version     = '1.0.0'
+    Version     = '1.1.0'
     Category    = 'Groups'
     Kind        = 'action'
     Phase       = 2
-    Description = "Add the user to a SharePoint site's members or owners through its Microsoft 365 group, or remove them."
+    Description = "Add the user to a SharePoint site as a member, owner or visitor, or remove them. Microsoft 365 group sites change through the group; Visitors and sites without a group use the site's SharePoint groups (needs SharePoint Administrator)."
     Target      = 'User'
     Destructive = $false
     Connections = @('Graph')

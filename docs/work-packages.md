@@ -32,7 +32,7 @@ Status: `todo` / `in progress (thread)` / `done`.
 | 2.6 | `mailbox.forwarding` | Set/clear forwarding, warn on external | Exchange | | done |
 | 2.7 | `mailbox.auto-reply` | Set, schedule, clear OOO | Exchange | | done |
 | 2.8 | `mailbox.convert` | User to shared / shared to user, same safeguard as offboarding | Exchange + Graph | Reuse the offboarding safeguard helper (`Test-DeckhandSharedMailboxSafe`, added by 1.0) | done |
-| 2.9 | `sharepoint.access` | Add a user to a site's members/owners/visitors through its M365 group or SharePoint group | Graph | | done (members/owners via the M365 group; Visitors and sites without a group are manual: Graph cannot change SharePoint groups) |
+| 2.9 | `sharepoint.access` | Add a user to a site's members/owners/visitors through its M365 group or SharePoint group | Graph (+ SharePoint admin role for site groups) | | done (members/owners via the M365 group; Visitors, sites without a group and removal from site groups via the SharePoint Online shell when the engineer has SharePoint Administrator, otherwise not permitted with a link to do it by hand) |
 
 ## Phase 3: security checks and licence reports (all read-only `query` tasks)
 

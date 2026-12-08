@@ -29,6 +29,7 @@ The Phase 4 tasks and the optional offboarding steps added these:
 |---|---|---|---|
 | Intune devices: list, retire, wipe; offboarding "Retire Intune devices" | `DeviceManagementManagedDevices.Read.All`, `DeviceManagementManagedDevices.PrivilegedOperations.All` | none | Intune Administrator |
 | OneDrive handover; offboarding "Give the manager the OneDrive" | `Sites.Read.All` | SharePoint Online Management Shell (installed by setup; no consent needed) | SharePoint Administrator |
+| SharePoint site access: Visitors, sites without a Microsoft 365 group, removing from site groups; new starter on sites without a group | `Sites.Read.All` (already there) | SharePoint Online Management Shell (only for those steps) | SharePoint Administrator (members/owners of group sites still only need Groups Administrator or User Administrator) |
 | On-prem AD steps; offboarding "Print the on-prem AD steps" | `User.ReadWrite.All`, `Directory.Read.All` (already there) | none; it only prints PowerShell for you to run on a DC | Global Reader is enough |
 | Teams phone numbers | none | MicrosoftTeams module (installed by setup) | Teams Administrator |
 

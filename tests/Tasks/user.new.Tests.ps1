@@ -223,8 +223,49 @@ Describe 'user.new preflight' {
         $pre = Invoke-Preflight -Context (New-StarterContext @{ SharePointSites = "https://contoso.sharepoint.com/sites/Projects`nhttps://contoso.sharepoint.com/sites/Old" })
         $sp = Step $pre sharepoint
         (Choice $sp 'g-proj').Selected | Should -BeTrue
-        (Choice $sp 'site-old').Locked | Should -BeTrue
-        (Choice $sp 'site-old').Note | Should -Match 'share the site'
+        Choice $sp 'site-old' | Should -BeNullOrEmpty
+        $spo = Step $pre sharepointGroups
+        $spo.state | Should -Be 'notPermitted'
+        $spo.reason | Should -Match 'https://contoso.sharepoint.com/sites/Old/_layouts/15/user.aspx'
+    }
+
+    It 'adds the new starter to the Members group of a site without a Microsoft 365 group' {
+        Mock Connect-DeckhandSharePointOnDemand { }
+        Mock Get-DeckhandSiteGroup {
+            [ordered]@{ Title = 'Old Owners'; Roles = @('Full Control'); Kind = 'Owners' }
+            [ordered]@{ Title = 'Old Members'; Roles = @('Edit'); Kind = 'Members' }
+            [ordered]@{ Title = 'Old Visitors'; Roles = @('Read'); Kind = 'Visitors' }
+        }
+        $ctx = New-StarterContext @{ SharePointSites = 'https://contoso.sharepoint.com/sites/Old' }
+        $ctx.Tenant = New-TestTenant -Roles @('User Administrator', 'Exchange Administrator', 'SharePoint Administrator')
+        $pre = Invoke-Preflight -Context $ctx
+        $spo = Step $pre sharepointGroups
+        $spo.state | Should -Be 'ready'
+        @($spo.choices | Where-Object Selected).Label | Should -Be @('Old: Old Members (Edit)')
+        $ctx.Steps = $pre.Steps
+        Mock Add-SPOUser { throw 'The user cannot be found.' } -ParameterFilter { $global:SpoTries++ -lt 1 }
+        Mock Add-SPOUser { }
+        $global:SpoTries = 0
+        $results = @(Invoke-Task -Context $ctx)
+        $r = $results | Where-Object id -eq 'sharepointGroups:1'
+        $r.status | Should -Be 'done'
+        $r.title | Should -Be 'Add to Old Members on Old'
+        Should -Invoke Add-SPOUser -Times 2 -Exactly -ParameterFilter { $Site -eq 'https://contoso.sharepoint.com/sites/Old' -and $Group -eq 'Old Members' -and $LoginName -like 'sam.smith@*' }
+        Remove-Variable SpoTries -Scope Global
+    }
+
+    It 'asks which group to use when a site''s Members group can''t be told, and blocks when SharePoint refuses' {
+        Mock Connect-DeckhandSharePointOnDemand { }
+        Mock Get-DeckhandSiteGroup { [ordered]@{ Title = 'Staff A'; Roles = @('Edit'); Kind = '' }; [ordered]@{ Title = 'Staff B'; Roles = @('Edit'); Kind = '' } }
+        $ctx = New-StarterContext @{ SharePointSites = 'https://contoso.sharepoint.com/sites/Old' }
+        $ctx.Tenant = New-TestTenant -Roles @('Global Administrator')
+        $spo = Step (Invoke-Preflight -Context $ctx) sharepointGroups
+        $spo.state | Should -Be 'ask'
+        @($spo.choices | Where-Object Selected).Count | Should -Be 0
+        Mock Connect-DeckhandSharePointOnDemand { throw 'Access denied' }
+        $spo = Step (Invoke-Preflight -Context $ctx) sharepointGroups
+        $spo.state | Should -Be 'blocked'
+        $spo.reason | Should -Match 'Access denied'
     }
 
     It 'copies shared mailbox Full Access and Send As and adds typed mailboxes to both' {

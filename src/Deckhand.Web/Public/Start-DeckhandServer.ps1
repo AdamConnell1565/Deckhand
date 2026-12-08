@@ -34,8 +34,9 @@ function Start-DeckhandServer {
     $env:DECKHAND_SRV_PUBLIC = (Resolve-Path $public).Path
     $env:DECKHAND_SRV_MODULES = (Resolve-Path $moduleRoot).Path
     $env:DECKHAND_SRV_IDLE = [string](Get-DeckhandSetting -Name IdleTimeoutMinutes)
-
-    if (-not $NoBrowser) { Open-DeckhandWindow -Url "$url/launch?t=$launchToken" }
+    # The window is opened by Pode's 'Running' event once the server is listening (opening it here raced the
+    # server start: Edge could show "can't reach this page" on a slow first start).
+    $env:DECKHAND_SRV_OPEN = if ($NoBrowser) { '' } else { "$url/launch?t=$launchToken" }
     Write-Host "Deckhand is running at $url (close the window or press Ctrl+C here to stop)."
 
     Start-PodeServer -Threads 4 -ScriptBlock {
@@ -48,7 +49,8 @@ function Start-DeckhandServer {
         Set-PodeState -Name IdleMinutes -Value ([int]$env:DECKHAND_SRV_IDLE) | Out-Null
         $publicPath = $env:DECKHAND_SRV_PUBLIC
         $modules = $env:DECKHAND_SRV_MODULES
-        foreach ($n in 'DECKHAND_SRV_PORT', 'DECKHAND_SRV_LAUNCH', 'DECKHAND_SRV_PUBLIC', 'DECKHAND_SRV_MODULES', 'DECKHAND_SRV_IDLE') {
+        Set-PodeState -Name OpenUrl -Value $env:DECKHAND_SRV_OPEN | Out-Null
+        foreach ($n in 'DECKHAND_SRV_PORT', 'DECKHAND_SRV_LAUNCH', 'DECKHAND_SRV_PUBLIC', 'DECKHAND_SRV_MODULES', 'DECKHAND_SRV_IDLE', 'DECKHAND_SRV_OPEN') {
             Remove-Item "Env:$n" -ErrorAction SilentlyContinue
         }
         foreach ($m in 'Deckhand.Core', 'Deckhand.Worker', 'Deckhand.Web') {
@@ -113,6 +115,13 @@ function Start-DeckhandServer {
         Add-PodeRoute -Method Post -Path '/api/*' -ScriptBlock $api
 
         Add-PodeStaticRoute -Path '/' -Source $publicPath -Defaults @('index.html')
+
+        if (Get-PodeState -Name OpenUrl) {
+            # 'Running' fires once the listener is up (timers and 'Start' fire before it).
+            Register-PodeEvent -Type Running -Name 'DeckhandOpenWindow' -ScriptBlock {
+                try { Open-DeckhandWindow -Url (Get-PodeState -Name OpenUrl) } catch { Write-Warning "Could not open the Deckhand window: $_" }
+            }
+        }
 
         Add-PodeTimer -Name 'DeckhandIdle' -Interval 60 -ScriptBlock {
             $last = Get-PodeState -Name LastActivity

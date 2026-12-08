@@ -56,8 +56,7 @@ foreach ($m in $list) {
     $target = Join-Path $modulesDir "$($m.Name)\$($m.Version)"
     if (Test-Path $target) { Say "$($m.Name) $($m.Version) already present."; continue }
     Say "Saving $($m.Name) $($m.Version)..."
-    $cmd = "`$ErrorActionPreference='Stop'; Save-PSResource -Name '$($m.Name)' -Version '$($m.Version)' -Path '$modulesDir' -Repository PSGallery -TrustRepository -SkipDependencyCheck -Quiet"
-    & $pwsh -NoProfile -ExecutionPolicy Bypass -Command $cmd
+    & $pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\Save-DeckhandModule.ps1') -Name $m.Name -Version $m.Version -Path $modulesDir
     if ($LASTEXITCODE) { throw "Could not save $($m.Name) $($m.Version). Check the internet connection or proxy and run setup again." }
 }
 Get-ChildItem $modulesDir -Recurse -File | Unblock-File

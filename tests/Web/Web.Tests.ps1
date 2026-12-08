@@ -28,10 +28,32 @@ Describe 'Invoke-DeckhandApi' {
         ($r.Body.tasks | Where-Object id -eq 'test.echo').permitted | Should -BeTrue
         $r.Body.tasks.id | Should -Not -Contain 'user.search'
     }
-    It 'validates settings' {
-        (Invoke-DeckhandApi -Method POST -Path '/api/settings' -Body @{ ClientId = 'nope' }).Status | Should -Be 400
-        (Invoke-DeckhandApi -Method POST -Path '/api/settings' -Body @{ ClientId = '14d82eec-204b-4c2f-b7e8-296a70dab67e'; Bogus = 1 }).Body.saved | Should -Be @('ClientId')
+    It 'validates settings and has no app registration settings' {
+        (Invoke-DeckhandApi -Method POST -Path '/api/settings' -Body @{ ConfirmationStyle = 'nope' }).Status | Should -Be 400
+        (Invoke-DeckhandApi -Method POST -Path '/api/settings' -Body @{ ClientId = '14d82eec-204b-4c2f-b7e8-296a70dab67e'; LogRetentionDays = 60; Bogus = 1 }).Body.saved | Should -Be @('LogRetentionDays')
         Get-DeckhandSetting -Name Bogus | Should -BeNullOrEmpty
+        Get-DeckhandSetting -Name ClientId | Should -BeNullOrEmpty
+        (Invoke-DeckhandApi -Method GET -Path '/api/settings').Body.Keys | Should -Not -Contain 'ClientId'
+    }
+    It 'reports signed-in state from the last sign-in' {
+        (Invoke-DeckhandApi -Method GET -Path '/api/session').Body.signedIn | Should -BeFalse
+        Set-DeckhandSetting -Values @{ LastTech = 'tech@msp.example' }
+        $b = (Invoke-DeckhandApi -Method GET -Path '/api/session').Body
+        $b.signedIn | Should -BeTrue
+        $b.tech | Should -Be 'tech@msp.example'
+        Set-DeckhandSetting -Values @{ LastTech = '' }
+    }
+    It 'opens the sign-in window for the partner tenant or a known client only' {
+        Mock -ModuleName Deckhand.Web Start-Process { }
+        $r = Invoke-DeckhandApi -Method POST -Path '/api/signin'
+        $r.Status | Should -Be 200
+        $r.Body.requestId | Should -Match '^[0-9a-f-]{36}$'
+        Should -Invoke -ModuleName Deckhand.Web Start-Process -Times 1 -ParameterFilter { ($ArgumentList -join ' ') -match 'SignIn-Deckhand\.ps1' -and ($ArgumentList -notcontains '-TenantId') }
+        (Invoke-DeckhandApi -Method GET -Path '/api/signin').Body.requestId | Should -Be $r.Body.requestId
+        $c = Invoke-DeckhandApi -Method POST -Path '/api/signin' -Body @{ tenantId = $tid }
+        $c.Status | Should -Be 200
+        Should -Invoke -ModuleName Deckhand.Web Start-Process -Times 1 -ParameterFilter { $ArgumentList -contains $tid -and ($ArgumentList -join ' ') -match 'Contoso Ltd' }
+        (Invoke-DeckhandApi -Method POST -Path '/api/signin' -Body @{ tenantId = '99999999-2222-3333-4444-555555555555' }).Status | Should -Be 400
     }
     It 'pins a tenant' {
         Invoke-DeckhandApi -Method POST -Path "/api/tenants/$tid/pin" | Out-Null

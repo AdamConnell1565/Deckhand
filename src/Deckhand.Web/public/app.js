@@ -52,11 +52,51 @@ async function start() {
     return;
   }
   if (state.session.accent) document.documentElement.style.setProperty('--accent', state.session.accent);
-  $('tech').textContent = state.session.tech || 'Not signed in yet';
+  updateSignInButton();
   await loadTenants();
   await loadTasks();
   wireGlobal();
   render();
+}
+
+// ---------- sign-in ----------
+// Deckhand signs in exactly like Connect-MgGraph (Microsoft Graph Command Line Tools app, no app
+// registration). The first sign-in, and any consent prompt, happen in a visible PowerShell window.
+function updateSignInButton() {
+  const b = $('signInBtn');
+  if (state.session.tech) { b.className = 'ghost'; b.textContent = state.session.tech; b.title = 'Signed in. Click to sign in again.'; }
+  else { b.className = ''; b.textContent = 'Sign in'; b.title = 'Sign in with your MSP admin account'; }
+}
+async function signIn(tenant) {
+  const label = tenant ? tenant.Name : 'your MSP account';
+  let req;
+  try { req = await api('POST', '/api/signin', tenant ? { tenantId: tenant.TenantId } : {}); }
+  catch (e) { toast(e.message, 8000); return false; }
+  toast(`A sign-in window has opened for ${label}. Finish signing in there.`, 8000);
+  const until = Date.now() + 10 * 60 * 1000;
+  while (Date.now() < until) {
+    await new Promise(res => setTimeout(res, 1500));
+    let s; try { s = await api('GET', '/api/signin'); } catch { continue; }
+    if (s.requestId !== req.requestId || s.status === 'starting' || s.status === 'running') continue;
+    if (s.status === 'error') { toast('Sign-in failed: ' + s.message, 12000); return false; }
+    state.session = await api('GET', '/api/session');
+    updateSignInButton();
+    if (tenant) { toast(`Signed in to ${tenant.Name}. Run it again.`, 6000); return true; }
+    toast('Signed in as ' + s.account + '. Loading your clients...', 5000);
+    if (state.view === 'home' || !state.tenant) render();
+    await refreshTenants();
+    return true;
+  }
+  toast('The sign-in window did not finish within 10 minutes.', 8000);
+  return false;
+}
+const needsSignIn = (msg) => /Sign in to this client|Click Sign in/i.test(msg || '');
+// An error message, with a "Sign in to this client" button when the error says that would fix it.
+function errBox(msg, cls = 'error') {
+  if (!needsSignIn(msg)) return el('div', { class: cls }, msg);
+  const t = state.tenant;
+  return el('div', { class: cls }, msg, el('div', { style: { marginTop: '8px' } },
+    el('button', { onclick: () => signIn(t || null) }, t ? 'Sign in to this client' : 'Sign in')));
 }
 
 async function loadTenants() {
@@ -120,7 +160,7 @@ async function refreshTenants() {
     const run = await api('POST', '/api/tenants/refresh');
     const done = await waitForRun(run.runId, (ev) => { if (ev.type === 'status') btn.textContent = ev.message + '...'; });
     const err = done.events.find(e => e.type === 'error');
-    if (err) toast('Client list refresh failed: ' + err.message, 8000);
+    if (err) toast('Client list refresh failed: ' + err.message, 10000);
     await loadTenants();
   } catch (e) { toast(e.message, 6000); }
   btn.disabled = false; btn.textContent = 'Refresh client list';
@@ -151,7 +191,13 @@ function render() {
 
 function renderHome(m) {
   const tips = [];
-  if (!state.session.clientIdSet) tips.push(el('p', { class: 'pill warn' }, 'No Deckhand app ID set yet: using the Microsoft Graph Command Line Tools app. See Settings.'));
+  if (!state.session.tech) {
+    m.replaceChildren(el('div', { class: 'card' }, el('h2', {}, 'Sign in to get started'),
+      el('p', {}, 'Sign in with your MSP admin account, the one your GDAP roles are assigned to. A PowerShell sign-in window opens, the same as Connect-MgGraph. Then Deckhand loads your clients from your GDAP relationships.'),
+      el('p', { class: 'muted small' }, 'No app registration is needed. Sign-in logs show Microsoft Graph Command Line Tools, Exchange Online PowerShell and Teams PowerShell, as if you ran the modules yourself.'),
+      el('button', { onclick: () => signIn(null) }, 'Sign in')));
+    return;
+  }
   if (!state.tenants.length) tips.push(el('p', {}, 'No clients loaded. Use "Refresh client list" to read your GDAP relationships.'));
   m.replaceChildren(el('div', { class: 'card' }, el('h2', {}, 'Pick a client'),
     el('p', { class: 'muted' }, 'Choose a client on the left, find a user, then pick a task. Ctrl+K opens the command bar.'), ...tips));
@@ -212,7 +258,7 @@ function renderUserDetails() {
   const c = state.userCard;
   if (!c) return null;
   if (c.loading) return el('div', { class: 'status-line' }, c.status);
-  if (c.error) return el('div', { class: 'error small' }, 'User details: ', c.error);
+  if (c.error) return errBox('User details: ' + c.error, 'error small');
   return el('div', { style: { marginTop: '10px' } }, renderData(c.data));
 }
 
@@ -223,7 +269,7 @@ async function searchUsers(q, box) {
     const run = await api('POST', '/api/runs', { taskId: 'user.search', mode: 'query', tenantId: state.tenant.TenantId, parameters: { Query: q } });
     const done = await waitForRun(run.runId, (ev) => { if (ev.type === 'status') box.firstChild.textContent = ev.message + '...'; });
     const err = done.events.find(e => e.type === 'error');
-    if (err) { box.replaceChildren(el('div', { class: 'error' }, err.message)); return; }
+    if (err) { box.replaceChildren(errBox(err.message)); return; }
     const data = done.events.find(e => e.type === 'data');
     const rows = arr(data && data.data);
     if (!rows.length) { box.replaceChildren(el('div', { class: 'muted' }, 'No users found.')); return; }
@@ -323,7 +369,7 @@ async function runPreflight() {
 function renderPreflight() {
   const p = state.preflight;
   if (p.loading) return el('div', { class: 'card' }, el('div', { id: 'preflightStatus', class: 'status-line' }, 'Starting...'));
-  if (p.error) return el('div', { class: 'card error' }, p.error);
+  if (p.error) return errBox(p.error, 'card error');
   const card = p.card || {};
   const cardBox = el('div', { class: 'card' }, el('h3', {}, card.Title || 'Before you run'),
     arr(card.Lines).map(l => el('div', {}, l)),
@@ -441,7 +487,7 @@ function renderSweepArea(area) {
   const parts = [];
   if (r.status === 'running') parts.push(el('div', { class: 'status-line' }, r.statusText),
     el('button', { class: 'ghost small', onclick: () => api('POST', `/api/runs/${r.runId}/stop`).catch(() => {}) }, 'Stop'));
-  errors.forEach(e => parts.push(el('div', { class: 'error' }, e.message)));
+  errors.forEach(e => parts.push(errBox(e.message)));
   if (summary && summary.text) parts.push(el('div', { class: 'result' }, summary.text));
   const label = { completed: 'done', failed: 'failed', skipped: 'skipped' };
   const cls = { completed: 'ok', failed: 'bad', skipped: 'warn' };
@@ -570,7 +616,7 @@ function renderBulkRunArea(area) {
   const parts = [];
   if (r.status === 'running') parts.push(el('div', { class: 'status-line' }, r.statusText),
     el('button', { class: 'ghost small', onclick: () => api('POST', `/api/runs/${r.runId}/stop`).catch(() => {}) }, 'Stop'));
-  r.events.filter(e => e.type === 'error').forEach(e => parts.push(el('div', { class: 'error' }, e.message)));
+  r.events.filter(e => e.type === 'error').forEach(e => parts.push(errBox(e.message)));
   const label = { completed: 'done', completedWithErrors: 'some steps failed', failed: 'failed' };
   const cls = { completed: 'ok', completedWithErrors: 'warn', failed: 'bad' };
   parts.push(el('table', {}, el('tr', {}, el('th', {}, '#'), el('th', {}, 'User'), el('th', {}, 'Result'), el('th', {}, 'Steps'), el('th', {}, '')),
@@ -610,7 +656,7 @@ function renderRunArea() {
     el('button', { class: 'ghost small', onclick: () => api('POST', `/api/runs/${r.runId}/stop`).catch(() => {}) }, 'Stop'));
   if (live.length && r.status === 'running') parts.push(el('ul', { class: 'steps' }, live.map(s => el('li', {}, el('div', { class: 'step-head' },
     el('span', { class: 'title' }, s.title), el('span', { class: 'state ' + s.status }, s.status))))));
-  errors.forEach(e => parts.push(el('div', { class: 'error' }, e.message)));
+  errors.forEach(e => parts.push(errBox(e.message)));
   if (data && data.data && typeof data.data === 'object') parts.push(renderData(data.data));
   if (r.status !== 'running' && state.lastText) parts.push(renderResult());
   area.replaceChildren(el('div', { class: 'card' }, el('h3', {}, r.mode === 'dryrun' ? 'Dry run' : 'Result'), parts));
@@ -654,7 +700,7 @@ async function renderSettings(m) {
   const style = el('select', { id: 's_ConfirmationStyle' }, ['typed', 'click'].map(o => el('option', { value: o, selected: s.ConfirmationStyle === o }, o === 'typed' ? 'Type the username' : 'Single click')));
   const save = async () => {
     const v = {};
-    for (const k of ['ClientId', 'PartnerTenantId', 'AccentColor']) v[k] = $('s_' + k).value.trim();
+    for (const k of ['AccentColor']) v[k] = $('s_' + k).value.trim();
     for (const k of ['LogRetentionDays', 'IdleTimeoutMinutes']) v[k] = Number($('s_' + k).value);
     for (const k of ['ExchangeDisableWAM', 'GraphDisableWAM', 'IncludePasswordInCopy']) v[k] = $('s_' + k).checked;
     v.ConfirmationStyle = style.value;
@@ -662,12 +708,10 @@ async function renderSettings(m) {
   };
   m.replaceChildren(el('div', { class: 'card' }, el('h2', {}, 'Settings'),
     el('div', { class: 'grid' },
-      f('ClientId', 'Deckhand app (client) ID', 'GUID of the MSP multi-tenant app'),
-      f('PartnerTenantId', 'Partner tenant ID', 'Your MSP tenant GUID'),
       el('label', {}, 'Destructive task confirmation'), style,
       f('IncludePasswordInCopy', 'Include passwords in copied text by default', '', 'bool'),
       f('ExchangeDisableWAM', 'Exchange sign-in without WAM (GDAP fix)', '', 'bool'),
-      f('GraphDisableWAM', 'Graph and Teams sign-in in the browser, not WAM', '', 'bool'),
+      f('GraphDisableWAM', 'Teams sign-in in the browser, not WAM', '', 'bool'),
       f('LogRetentionDays', 'Keep logs for (days)'),
       f('IdleTimeoutMinutes', 'Close after idle (minutes)'),
       f('AccentColor', 'Accent colour'),
@@ -715,6 +759,7 @@ function wireGlobal() {
   $('tenantSearch').addEventListener('input', renderTenantList);
   $('tenantSearch').addEventListener('keydown', (e) => { if (e.key === 'Enter') { const first = $('tenantList').querySelector('li'); if (first) first.click(); } });
   $('refreshTenants').addEventListener('click', refreshTenants);
+  $('signInBtn').addEventListener('click', () => signIn(null));
   $('settingsBtn').addEventListener('click', () => { state.view = 'settings'; render(); });
   $('cmdBtn').addEventListener('click', openCmd);
   $('quitBtn').addEventListener('click', async () => { try { await api('POST', '/api/shutdown'); } catch { } document.body.replaceChildren(el('div', { class: 'card', style: { margin: '40px' } }, 'Deckhand has stopped. You can close this window.')); });

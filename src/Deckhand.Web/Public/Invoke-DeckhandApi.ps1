@@ -28,22 +28,33 @@ function Invoke-DeckhandApi {
                 return & $ok @{
                     tech = $s.LastTech; version = (Get-DeckhandVersion); accent = $s.AccentColor
                     confirmationStyle = $s.ConfirmationStyle; includePasswordInCopy = [bool]$s.IncludePasswordInCopy
-                    clientIdSet = [bool]$s.ClientId
+                    signedIn = [bool]$s.LastTech
                 }
+            }
+            '^POST /signin$' {
+                $tid = [string]$Body.tenantId; $name = ''
+                if ($tid) {
+                    $tenant = Get-DeckhandTenant -TenantId $tid
+                    if (-not $tenant) { return & $bad 400 'Unknown client. Refresh the client list first.' }
+                    $name = [string]$tenant.Name
+                }
+                return & $ok @{ requestId = (Start-DeckhandSignIn -TenantId $tid -TenantName $name) }
+            }
+            '^GET /signin$' {
+                $file = Join-Path (Get-DeckhandPath -Kind Data) 'signin.json'
+                return & $ok (Get-DeckhandJson -Path $file -Default @{ status = 'none' })
             }
             '^GET /settings$' {
                 $s = Get-DeckhandSetting
-                $keys = 'ClientId', 'PartnerTenantId', 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'GraphDisableWAM', 'IncludePasswordInCopy', 'RequireSignedTasks'
+                $keys = 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'GraphDisableWAM', 'IncludePasswordInCopy', 'RequireSignedTasks'
                 $out = [ordered]@{}; foreach ($k in $keys) { $out[$k] = $s[$k] }
                 $out.LogFolder = Get-DeckhandPath -Kind Logs
                 return & $ok $out
             }
             '^POST /settings$' {
-                $allowed = 'ClientId', 'PartnerTenantId', 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'GraphDisableWAM', 'IncludePasswordInCopy'
+                $allowed = 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'GraphDisableWAM', 'IncludePasswordInCopy'
                 $v = @{}
                 foreach ($k in $Body.Keys) { if ($k -in $allowed) { $v[$k] = $Body[$k] } }
-                if ($v.ClientId -and $v.ClientId -notmatch '^[0-9a-fA-F-]{36}$') { return & $bad 400 'Client ID must be a GUID.' }
-                if ($v.PartnerTenantId -and $v.PartnerTenantId -notmatch '^[0-9a-fA-F-]{36}$') { return & $bad 400 'Partner tenant ID must be a GUID.' }
                 if ($v.ConfirmationStyle -and $v.ConfirmationStyle -notin 'typed', 'click') { return & $bad 400 'Confirmation style must be typed or click.' }
                 Set-DeckhandSetting -Values $v
                 return & $ok @{ saved = @($v.Keys) }

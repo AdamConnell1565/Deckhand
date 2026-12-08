@@ -16,7 +16,6 @@ Describe 'check.app-consents' {
                 @{ id = 'shady'; appId = 'shady-app'; displayName = 'Free PDF Mail Helper'; appOwnerOrganizationId = 'other-tenant'; publisherName = 'Some Dev' }
                 @{ id = 'backup'; appId = 'backup-app'; displayName = 'Backup Co'; appOwnerOrganizationId = 'backup-tenant'; verifiedPublisher = @{ displayName = 'Backup Co Ltd' } }
                 @{ id = 'harmless'; appId = 'harmless-app'; displayName = 'Calendar sync'; appOwnerOrganizationId = 'cal-tenant'; verifiedPublisher = @{ displayName = 'Cal Inc' } }
-                @{ id = 'deckhand'; appId = 'deckhand-app'; displayName = 'Deckhand'; appOwnerOrganizationId = 'msp-tenant' }
             )
         } -ParameterFilter { $Uri -like '*/servicePrincipals?*' }
         Mock Invoke-DeckhandGraph {
@@ -24,7 +23,6 @@ Describe 'check.app-consents' {
                 @{ clientId = 'teams'; consentType = 'AllPrincipals'; scope = 'Mail.ReadWrite Files.ReadWrite.All' }
                 @{ clientId = 'shady'; consentType = 'Principal'; principalId = 'user-1'; scope = 'openid Mail.Read offline_access' }
                 @{ clientId = 'harmless'; consentType = 'AllPrincipals'; scope = 'User.Read' }
-                @{ clientId = 'deckhand'; consentType = 'AllPrincipals'; scope = 'User.ReadWrite.All' }
             )
         } -ParameterFilter { $Uri -like '*oauth2PermissionGrants*' }
         Mock Invoke-DeckhandGraph {
@@ -32,9 +30,8 @@ Describe 'check.app-consents' {
         } -ParameterFilter { $Uri -like '*/servicePrincipals/graph/appRoleAssignedTo*' }
         Mock Invoke-DeckhandGraph { @{ defaultUserRolePermissions = @{ permissionGrantPoliciesAssigned = @('ManagePermissionGrantsForSelf.microsoft-user-default-legacy') } } } -ParameterFilter { $Uri -like '*authorizationPolicy*' }
     }
-    It 'flags risky third-party apps and skips Microsoft and Deckhand' {
+    It 'flags risky third-party apps and skips Microsoft apps' {
         $ctx = New-TestContext
-        $ctx.Settings = @{ ClientId = 'deckhand-app' }
         $r = Invoke-Query -Context $ctx
         $r.Text | Should -Match '3 third-party app\(s\)'
         $r.Text | Should -Match 'User consent: any app'

@@ -9,10 +9,10 @@ function Get-DeckhandSetting {
     param([string]$Name)
 
     $defaults = [ordered]@{
-        # Application (client) ID of the MSP's multi-tenant "Deckhand" app. Empty = use the
-        # Microsoft Graph Command Line Tools app, which only works where it is already consented.
-        ClientId              = ''
+        # Filled in by the Sign in window: your MSP (partner) tenant and account. Deckhand has no app
+        # registration; Graph sign-in uses Microsoft Graph Command Line Tools, as Connect-MgGraph does.
         PartnerTenantId       = ''
+        LastTech              = ''
         LogRetentionDays      = 90
         ConfirmationStyle     = 'typed'     # typed | click
         AccentColor           = '#4cc2ff'

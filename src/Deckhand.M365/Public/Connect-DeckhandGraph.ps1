@@ -1,35 +1,31 @@
 function Connect-DeckhandGraph {
     <#
     .SYNOPSIS
-        Signs in to Microsoft Graph for one tenant as the engineer (delegated, interactive with MFA).
+        Signs in to Microsoft Graph for one tenant as the engineer (delegated), exactly as a plain
+        Connect-MgGraph would.
     .DESCRIPTION
-        Uses the MSP's multi-tenant Deckhand app (ClientId setting). MSAL's token cache is shared across
-        worker processes for the current Windows user, so after the first sign-in of the day the engineer
-        usually sees no prompt. If ClientId is empty the Microsoft Graph Command Line Tools app is used,
-        which only works in tenants where it is already consented.
+        No app registration: Deckhand uses the SDK defaults, i.e. Microsoft's own "Microsoft Graph Command
+        Line Tools" app, so sign-in logs look the same as running the Graph PowerShell module by hand.
+        No client ID, app name or user agent is set. Through GDAP, -TenantId points the session at the
+        client and the engineer's GDAP roles decide what is allowed.
 
-        Microsoft.Graph.Authentication 2.34+ signs in through WAM on Windows by default. WAM needs the
-        app registration to have the broker redirect URI and a window to parent its dialog on; workers
-        run with no console window and the Deckhand app only has http://localhost. So with our own
-        ClientId, WAM is turned off (setting GraphDisableWAM, default on) and sign-in uses the browser.
-        Set-MgGraphOption -DisableLoginByWAM has no effect with the default Graph Command Line Tools app.
+        The Microsoft Graph Command Line Tools app must be approved (consented) in each tenant for the
+        scopes a task asks for. Microsoft.Graph.Authentication 2.34+ signs in through WAM on Windows,
+        and with this app WAM cannot be turned off. Workers have no window, so the first sign-in, and any
+        consent prompt, happen in the visible window that the Sign in button opens (tools\SignIn-Deckhand.ps1);
+        workers then reuse that sign-in silently. When they can't, this throws a message that says
+        which button to press.
     #>
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$TenantId,
         [string[]]$Scopes = @('User.Read'),
-        [string]$ClientId = (Get-DeckhandSetting -Name ClientId),
-        [string]$LoginHint,
-        [bool]$DisableWAM = [bool](Get-DeckhandSetting -Name GraphDisableWAM)
+        [ValidateSet('Process', 'CurrentUser')][string]$ContextScope = 'CurrentUser'
     )
-    if ($ClientId) {
-        $opt = Get-Command Set-MgGraphOption -ErrorAction SilentlyContinue
-        if ($opt -and $opt.Parameters.ContainsKey('DisableLoginByWAM')) { Set-MgGraphOption -DisableLoginByWAM $DisableWAM }
-    }
-    $params = @{ TenantId = $TenantId; Scopes = $Scopes; NoWelcome = $true; ContextScope = 'CurrentUser'; ErrorAction = 'Stop' }
-    if ($ClientId) { $params.ClientId = $ClientId }
-    Connect-MgGraph @params | Out-Null
+    $params = @{ TenantId = $TenantId; Scopes = $Scopes; NoWelcome = $true; ContextScope = $ContextScope; ErrorAction = 'Stop' }
+    try { Connect-MgGraph @params | Out-Null }
+    catch { throw (ConvertTo-DeckhandSignInError -Message $_.Exception.Message -TenantId $TenantId -Scopes $Scopes) }
     $ctx = Get-MgContext
-    if (-not $ctx) { throw "Graph sign-in to tenant $TenantId did not complete." }
+    if (-not $ctx) { throw "Graph sign-in to tenant $TenantId did not complete. Click Sign in at the top of Deckhand and try again." }
     $ctx
 }

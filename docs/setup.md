@@ -1,23 +1,41 @@
 # One-time setup
 
-## For the MSP (once, by someone with admin rights in the partner tenant)
+## How Deckhand signs in (no app registration)
 
-### 1. Register the Deckhand app in your partner tenant
+Deckhand signs in exactly like the PowerShell modules do when you run them by hand. Nothing is registered
+in your tenant or your clients' tenants, and no client ID, app name or user agent is set:
 
-Entra admin centre > App registrations > New registration:
+| Service | How | Shows in sign-in logs as |
+|---|---|---|
+| Microsoft Graph | `Connect-MgGraph -TenantId <client> -Scopes ...` (Microsoft.Graph.Authentication) | Microsoft Graph Command Line Tools |
+| Exchange Online | `Connect-ExchangeOnline -DelegatedOrganization <client>` | Microsoft Exchange REST API Based Powershell |
+| Teams | `Connect-MicrosoftTeams -TenantId <client>` | Microsoft Teams PowerShell |
+| SharePoint (OneDrive handover only) | `Connect-SPOService` | SharePoint Online Management Shell |
 
-- Name: **Deckhand**
-- Supported account types: **Accounts in any organizational directory (multitenant)**
-- Redirect URI: platform **Public client/native (mobile & desktop)**, value `http://localhost`
-- Authentication > Advanced settings > **Allow public client flows: Yes**. No client secret or certificate.
-- Graph sign-in: Microsoft.Graph.Authentication 2.34+ uses WAM on Windows by default, which needs the redirect URI
-  `ms-appx-web://Microsoft.AAD.BrokerPlugin/<client id>` (else AADSTS50011) and a visible console window. Deckhand
-  turns WAM off for its own app and signs in through the browser (Settings > "Graph sign-in in the browser"),
-  so `http://localhost` is enough. Add the broker URI as well only if you want to switch WAM back on.
+You sign in with your MSP admin account; through GDAP, your roles in each client decide what you can do.
 
-API permissions (all **Delegated**, Microsoft Graph). The source of truth is `config/graph-scopes.psd1`;
-a test fails if a task asks for a scope that isn't there or this table misses one. Adding scopes later means
-re-consenting every client, so all phases are listed now:
+### Sign in
+
+Click **Sign in** at the top of Deckhand. A PowerShell window opens and runs `Connect-MgGraph` against your
+own (partner) tenant; pick your account and do MFA. Deckhand then reads your GDAP relationships and loads
+the client list. Later runs reuse that sign-in without a window, as `Connect-MgGraph` does in a new
+PowerShell session. When a run says your sign-in needs you again, click the button it shows.
+
+The first time, Microsoft may ask you to approve **Microsoft Graph Command Line Tools** for your own tenant
+with the read scopes for GDAP relationships (`DelegatedAdminRelationship.Read.All`, `GroupMember.Read.All`,
+`User.Read`). That is the same prompt `Connect-MgGraph` shows.
+
+### Microsoft Graph Command Line Tools in each client
+
+Graph tasks need Microsoft Graph Command Line Tools to be approved (consented) in the client for the
+scopes below. Many tenants already have it from someone running the Graph module. Where it isn't, a task
+says "not approved in this client" and shows **Sign in to this client**: that opens the sign-in window for
+the client and asks for all the scopes at once, so one approval covers every task. Approving needs
+**Application Administrator** or **Cloud Application Administrator** in your GDAP roles for that client, or
+the client's own Global Administrator.
+
+Scopes Deckhand asks for (delegated Microsoft Graph). The source of truth is `config/graph-scopes.psd1`;
+a test fails if a task asks for a scope that isn't there or this table misses one:
 
 | Used for | Scopes |
 |---|---|
@@ -27,24 +45,9 @@ re-consenting every client, so all phases are listed now:
 | Checks and reports (Phase 3) | `AuditLog.Read.All`, `Policy.Read.All`, `SecurityEvents.Read.All`, `IdentityRiskyUser.Read.All`, `Reports.Read.All`, `DelegatedPermissionGrant.Read.All`, `Application.Read.All` |
 | Intune devices: list, retire, wipe (Phase 4) | `DeviceManagementManagedDevices.Read.All`, `DeviceManagementManagedDevices.PrivilegedOperations.All` |
 
-Grant admin consent in the partner tenant.
-
-### 2. Consent the app into each client tenant
-
-Use the Partner Center consent API (`POST https://api.partnercenter.microsoft.com/v1/customers/{tenantId}/applicationconsents`)
-or your existing onboarding tooling. Per Microsoft's GDAP FAQ this needs a GDAP relationship with
-**Application Administrator** or **Cloud Application Administrator** in that client. Until a client is
-consented, Graph sign-in there fails with AADSTS65001 and Deckhand says so.
-
-Exchange Online needs no consent: Deckhand uses Microsoft's own Exchange app with `-DelegatedOrganization`.
-
-SharePoint Online (only OneDrive handover) also needs no consent: Deckhand uses the SharePoint Online
-Management Shell with the client's own sign-in address, as Microsoft's GDAP guidance says. It needs the
-**SharePoint Administrator** GDAP role. Graph can't do this one: delegated Graph only reaches files the
-engineer can already open, and GDAP roles can't open client files.
-
-Microsoft Teams needs no consent either: Deckhand uses the MicrosoftTeams module (Microsoft's own app) with
-`Connect-MicrosoftTeams -TenantId <client tenant id>`, signed in as the engineer.
+Microsoft.Graph.Authentication 2.34+ signs in through Windows' account broker (WAM), and with Microsoft
+Graph Command Line Tools that can't be turned off. That is why the first sign-in happens in a visible
+window. Exchange, SharePoint and Teams need no approval in clients: they use Microsoft's own apps.
 
 ### GDAP roles for Teams (phone numbers)
 
@@ -61,7 +64,7 @@ steps "not permitted" in clients where you don't hold either. What Microsoft doc
 - `Connect-MicrosoftTeams` docs only say `-TenantId` picks the tenant (home tenant if left out); nothing more on
   GDAP. Deckhand passes `-TenantId` and, when known, `-AccountId` with your UPN.
 
-### 3. Optional: sign the scripts
+### Optional: sign the scripts
 
 If Group Policy enforces **AllSigned**, sign every `.ps1`, `.psm1` and `.psd1` with the MSP's code-signing
 certificate, and turn on `RequireSignedTasks` in `%LOCALAPPDATA%\Deckhand\settings.json` so Deckhand refuses
@@ -69,10 +72,9 @@ unsigned task folders.
 
 ## For each engineer (once, no admin rights)
 
-1. Copy the app folder somewhere you own, e.g. `%LOCALAPPDATA%\Deckhand\app`.
-2. Double-click `Install-Deckhand.cmd`.
-3. Start Deckhand, open **Settings**: paste the Deckhand **app (client) ID** and the **partner tenant ID**. Save.
-4. Click **Refresh client list**. Sign in with your MSP account (MFA). Your GDAP clients and roles appear.
+1. Run the one-command install from the README (or copy the folder and double-click `Install-Deckhand.cmd`).
+2. Start Deckhand and click **Sign in**. Sign in with your MSP admin account (MFA) in the window that opens.
+3. Your GDAP clients and roles appear on the left. **Refresh client list** reads them again.
 
 Settings, the client list cache, logs and run folders live in `%LOCALAPPDATA%\Deckhand`. Nothing is shared
 between engineers.

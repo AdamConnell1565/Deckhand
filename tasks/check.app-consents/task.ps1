@@ -19,7 +19,6 @@ function Invoke-Query {
     $ResourceApps = @('00000003-0000-0000-c000-000000000000', '00000002-0000-0ff1-ce00-000000000000', '00000003-0000-0ff1-ce00-000000000000')
 
     $tenantId = [string]$Context.Tenant.TenantId
-    $selfAppId = [string]$Context.Settings.ClientId
 
     $sps = @{}
     $allSps = Invoke-DeckhandGraph -Uri '/v1.0/servicePrincipals?$select=id,appId,displayName,appOwnerOrganizationId,publisherName,verifiedPublisher,accountEnabled,servicePrincipalType,appRoles&$top=999' -All
@@ -62,7 +61,6 @@ function Invoke-Query {
         if (-not $sp) { continue }
         $owner = [string]$sp.appOwnerOrganizationId
         if ($owner -in $MicrosoftOwners) { continue }
-        if ($selfAppId -and $sp.appId -eq $selfAppId) { continue }
         $a = $apps[$spId]
         $risky = @(@($a.Delegated) + @($a.Application) | Where-Object { $_ -in $HighRiskPermissions } | Sort-Object -Unique)
         $verified = [bool]($sp.verifiedPublisher -and $sp.verifiedPublisher.displayName)

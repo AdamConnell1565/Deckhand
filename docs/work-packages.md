@@ -1,7 +1,7 @@
 # Work packages
 
 Each package is one or more task folders plus tests, independent of the others. Read CONTRIBUTING.md
-first. Graph scopes must be in the app registration list in docs/setup.md; if a package needs a new
+first. Graph scopes must be in the scope list in docs/setup.md; if a package needs a new
 one, add it there in the same commit.
 
 Status: `todo` / `in progress (thread)` / `done`.

@@ -14,15 +14,13 @@ run yet (it couldn't be installed in the build sandbox), so step 3 is the real f
 3. If it stops on "running scripts is disabled", your PC enforces an execution policy through Group Policy.
    Tell Claude what `Get-ExecutionPolicy -List` shows.
 
-## 2. One-time MSP setup (once, by an admin of the partner tenant)
+## 2. Nothing to register
 
-Follow [setup.md](setup.md) section 1: register the **Deckhand** app (multi-tenant, public client,
-redirect `http://localhost`, no secret) with the delegated scopes listed there, and grant consent in the
-partner tenant. Note the **Application (client) ID** and your **partner tenant ID**.
+Deckhand has no app registration. It signs in like the PowerShell modules (see [setup.md](setup.md)).
 
 ### Scopes and GDAP roles for the newer tasks
 
-The app registration needs every scope in [setup.md](setup.md) (the list there is checked by the tests).
+Microsoft Graph Command Line Tools is asked for every scope in [setup.md](setup.md) (the list there is checked by the tests).
 The Phase 4 tasks and the optional offboarding steps added these:
 
 | Feature | Graph scopes (delegated) | Other connection | GDAP role needed in the client |
@@ -41,20 +39,19 @@ still runs.
 
 1. Start **Deckhand** from the shortcut. A minimised PowerShell window starts the server, and an Edge
    window opens with no address bar.
-2. Open **Settings**, paste the client ID and partner tenant ID, Save.
-3. Click **Refresh client list** and sign in with your MSP account. Your GDAP clients should appear on the
-   left, each with your roles in it.
+2. Click **Sign in** (top right). A PowerShell window opens; sign in with your MSP admin account. The
+   window closes by itself, and your GDAP clients appear on the left, each with your roles in it.
 
 If the window shows an error, or the client list stays empty, send Claude the text in the PowerShell window
 and the newest file in `%LOCALAPPDATA%\Deckhand\logs`.
 
-## 4. Approve the app in each client (once per client)
+## 4. If a client says "not approved"
 
-Until the Deckhand app is consented in a client, Graph sign-in there fails with **AADSTS65001**. Consent it
-with the Partner Center consent API, which needs Application Administrator or Cloud Application
-Administrator in that client's GDAP relationship (setup.md section 2). Start with one test client.
+Graph tasks need Microsoft Graph Command Line Tools approved in the client. If a task says it isn't, click
+**Sign in to this client** and approve it in the window (needs Application Administrator or Cloud
+Application Administrator in that client's GDAP roles). Start with one test client.
 
-Exchange needs no consent: it uses Microsoft's own app through GDAP.
+Exchange needs no approval: it uses Microsoft's own app through GDAP.
 
 ## 5. Things to try first, in a test client
 

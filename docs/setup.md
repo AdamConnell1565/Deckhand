@@ -83,7 +83,8 @@ between engineers.
   but Exchange Online may ask you to pick your account again for each run that touches mailboxes.
 - **Teams sign-in per run.** Like Exchange, each Teams run is a new process, so Teams may ask you to pick your
   account again. MicrosoftTeams 8.1.0 is pinned. If sign-in fails with a WAM error, `Connect-MicrosoftTeams`
-  has a `-DisableWAM` switch (7.8.1-preview and later) that Deckhand does not pass yet.
+  has a `-DisableWAM` switch (7.8.1-preview and later); Deckhand passes it when the module has it and
+  Settings > "Graph and Teams sign-in in the browser" is on (default).
 - **ExchangeOnlineManagement 3.7 to 3.8 broke GDAP sign-in.** Version 3.9.2 is pinned with `-DisableWAM`
   (Settings > "Exchange sign-in without WAM"). Test any upgrade before changing `config/modules.psd1`.
   Microsoft will enforce stricter sign-in from 31 March 2027: versions older than 3.10.1 may then fail

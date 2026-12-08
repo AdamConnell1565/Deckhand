@@ -22,8 +22,9 @@ function Connect-DeckhandTeams {
         - Connect-MicrosoftTeams docs: -TenantId is optional for a member account (home tenant is used if left out)
           and is what selects the client tenant. -AccountId only pre-fills the account. The docs say nothing more
           about GDAP; there is no -DelegatedOrganization equivalent and none is needed.
-        - -DisableWAM (7.8.1-preview and later) exists as a temporary workaround for WAM sign-in errors. Deckhand
-          does not pass it; add it here if engineers see WAM errors with GDAP.
+        - -DisableWAM (7.8.1-preview and later) exists as a workaround for WAM sign-in errors. Workers run with
+          no console window for the WAM dialog to sit on, so Deckhand passes it when the module has it and the
+          GraphDisableWAM setting is on (default), as it does for Graph and Exchange.
         - 7.9.0 renamed the phone number parameters to -TelephoneNumber / -NumberType; -PhoneNumber /
           -PhoneNumberType remain as aliases.
         MicrosoftTeams is pinned in config\modules.psd1. Each worker is a new process, so the engineer may be asked
@@ -32,9 +33,11 @@ function Connect-DeckhandTeams {
     [CmdletBinding()]
     param(
         [Parameter(Mandatory)][string]$TenantId,
-        [string]$AccountId
+        [string]$AccountId,
+        [bool]$DisableWAM = [bool](Get-DeckhandSetting -Name GraphDisableWAM)
     )
     $params = @{ TenantId = $TenantId; ErrorAction = 'Stop' }
     if ($AccountId) { $params.AccountId = $AccountId }
+    if ($DisableWAM -and (Get-Command Connect-MicrosoftTeams).Parameters.ContainsKey('DisableWAM')) { $params.DisableWAM = $true }
     Connect-MicrosoftTeams @params
 }

@@ -667,7 +667,7 @@ async function renderSettings(m) {
       el('label', {}, 'Destructive task confirmation'), style,
       f('IncludePasswordInCopy', 'Include passwords in copied text by default', '', 'bool'),
       f('ExchangeDisableWAM', 'Exchange sign-in without WAM (GDAP fix)', '', 'bool'),
-      f('GraphDisableWAM', 'Graph sign-in in the browser, not WAM', '', 'bool'),
+      f('GraphDisableWAM', 'Graph and Teams sign-in in the browser, not WAM', '', 'bool'),
       f('LogRetentionDays', 'Keep logs for (days)'),
       f('IdleTimeoutMinutes', 'Close after idle (minutes)'),
       f('AccentColor', 'Accent colour'),

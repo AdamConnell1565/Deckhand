@@ -1,12 +1,12 @@
 <#
 .SYNOPSIS
     Starts Deckhand: the local server on 127.0.0.1 and its window. Use the shortcut that
-    Install-Deckhand.ps1 created, or run this with PowerShell 7.4+.
+    Install-Deckhand.ps1 created, or run this with PowerShell 7.6+.
 #>
 [CmdletBinding()]
 param([switch]$NoBrowser, [int]$Port)
 $ErrorActionPreference = 'Stop'
-if ($PSVersionTable.PSVersion -lt [version]'7.4') { throw 'Deckhand needs PowerShell 7.4 or later. Run Install-Deckhand.cmd first.' }
+if ($PSVersionTable.PSVersion -lt [version]'7.6') { throw 'Deckhand needs PowerShell 7.6 or later (Exchange Online module 3.10+). Run Install-Deckhand.cmd again to update.' }
 $root = $PSScriptRoot
 $modules = Join-Path $root 'modules'
 if (Test-Path $modules) { $env:PSModulePath = "$modules$([IO.Path]::PathSeparator)$env:PSModulePath" }

@@ -2,7 +2,7 @@
 .SYNOPSIS
     One-time Deckhand setup for one engineer. No admin rights needed. Safe to run again to update.
 .DESCRIPTION
-    1. Uses PowerShell 7.4+ if it is installed; otherwise downloads the portable PowerShell 7 zip into
+    1. Uses PowerShell 7.6+ if it is installed; otherwise downloads the portable PowerShell 7 zip into
        this folder (runtime\pwsh). Nothing is installed system-wide.
     2. Saves the pinned modules (config\modules.psd1) into this folder (modules\), so other module
        installs on the PC can't break Deckhand.
@@ -20,15 +20,26 @@ $pins = Import-PowerShellDataFile (Join-Path $root 'config\modules.psd1')
 function Say($m) { Write-Host "  $m" }
 Write-Host 'Deckhand setup (no admin rights needed)' -ForegroundColor Cyan
 
-# 1. PowerShell 7
+# 1. PowerShell 7.6+ (ExchangeOnlineManagement 3.10 needs 7.6).
+$minimum = [version]'7.6'
+function Get-PwshVersion([string]$Exe) {
+    try { [version]((& $Exe -NoProfile -Command '$PSVersionTable.PSVersion.ToString()') -replace '-.*$', '') } catch { [version]'0.0' }
+}
 $pwsh = $null
 $bundled = Join-Path $root 'runtime\pwsh\pwsh.exe'
-if (Test-Path $bundled) { $pwsh = $bundled; Say "PowerShell 7 found in the app folder." }
-else {
+if (Test-Path $bundled) {
+    $v = Get-PwshVersion $bundled
+    if ($v -ge $minimum) { $pwsh = $bundled; Say "PowerShell $v found in the app folder." }
+    else {
+        Say "PowerShell $v in the app folder is too old; replacing it."
+        Remove-Item (Join-Path $root 'runtime\pwsh') -Recurse -Force
+    }
+}
+if (-not $pwsh) {
     $installed = Get-Command pwsh.exe -ErrorAction SilentlyContinue
     if ($installed) {
-        $v = & $installed.Source -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
-        if ([version]($v -replace '-.*$', '') -ge [version]'7.4') { $pwsh = $installed.Source; Say "Using installed PowerShell $v." }
+        $v = Get-PwshVersion $installed.Source
+        if ($v -ge $minimum) { $pwsh = $installed.Source; Say "Using installed PowerShell $v." }
     }
 }
 if (-not $pwsh) {
@@ -47,7 +58,7 @@ if (-not $pwsh) {
     Say "PowerShell $ver unpacked to runtime\pwsh."
 }
 
-# 2. Modules, saved into the app folder with PSResourceGet (ships with PowerShell 7.4).
+# 2. Modules, saved into the app folder with PSResourceGet (ships with PowerShell 7.4 and later).
 $modulesDir = Join-Path $root 'modules'
 New-Item -ItemType Directory -Path $modulesDir -Force | Out-Null
 $list = @($pins.Modules)

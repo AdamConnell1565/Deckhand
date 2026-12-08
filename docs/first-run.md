@@ -8,8 +8,10 @@ run yet (it couldn't be installed in the build sandbox), so step 3 is the real f
 1. Put the repo in a folder you own, e.g. `C:\Users\<you>\AppData\Local\Deckhand\app`
    (clone it, or unzip a copy).
 2. Double-click `Install-Deckhand.cmd`. It:
-   - uses PowerShell 7.4+ if installed, otherwise downloads portable PowerShell 7.4.6 into `runtime\pwsh`;
-   - saves Pode 2.13.4, Microsoft.Graph.Authentication 2.42.0 and ExchangeOnlineManagement 3.9.2 into `modules\`;
+   - uses PowerShell 7.6+ if installed, otherwise downloads portable PowerShell 7.6.11 into `runtime\pwsh`
+     (an older portable copy there is replaced; close Deckhand first);
+   - saves Pode 2.13.4, Microsoft.Graph.Authentication 2.42.0, ExchangeOnlineManagement 3.10.1,
+     the SharePoint Online Management Shell and MicrosoftTeams 8.1.0 into `modules\`;
    - adds Deckhand shortcuts to the Start menu and desktop.
 3. If it stops on "running scripts is disabled", your PC enforces an execution policy through Group Policy.
    Tell Claude what `Get-ExecutionPolicy -List` shows.
@@ -45,13 +47,22 @@ still runs.
 If the window shows an error, or the client list stays empty, send Claude the text in the PowerShell window
 and the newest file in `%LOCALAPPDATA%\Deckhand\logs`.
 
-## 4. If a client says "not approved"
+## 4. First client: sign-in and approval
 
-Graph tasks need Microsoft Graph Command Line Tools approved in the client. If a task says it isn't, click
-**Sign in to this client** and approve it in the window (needs Application Administrator or Cloud
-Application Administrator in that client's GDAP roles). Start with one test client.
+This is the part most likely to need a fix, so do it in one test client and note what happens.
 
-Exchange needs no approval: it uses Microsoft's own app through GDAP.
+1. Pick a test client and search for a user. If it says your sign-in needs you, click **Sign in to this client**.
+2. The window tries Windows sign-in (WAM) first. WAM to a GDAP client is a known failure in the Graph module
+   (see [setup.md](setup.md)); if it fails, the same window switches to a device code: your browser opens
+   `microsoft.com/devicelogin`, type the code from the window. Tell Claude which of the two worked.
+3. If a task says Microsoft Graph Command Line Tools "is not approved ... for: <scopes>", Deckhand has
+   changed nothing. Click **Sign in to this client** to see Microsoft's approval prompt for exactly those
+   scopes, and approve only if you're happy to (needs Cloud Application Administrator or Application
+   Administrator in that client's GDAP roles).
+4. Run the search again: it should now work without any window.
+
+Exchange needs no approval: it uses Microsoft's own app through GDAP. It may open a browser sign-in for each
+run that touches mailboxes.
 
 ## 5. Things to try first, in a test client
 
@@ -68,6 +79,9 @@ Do these in order; each read-only one is safe anywhere.
 
 ## What to tell Claude afterwards
 
+- Which client sign-in worked: Windows (WAM) or device code? Did a second run reuse it without a window?
 - Did Exchange ask you to sign in on every run? (Expected for now; it can be reduced.)
+- Any error that mentions `0xcaa2`, `invalid_grant`, `Object reference not set` or a role "not supported in
+  this scenario": paste it whole.
 - Any step that failed: the `[FAIL]` line from the result is enough.
 - Anything in the step list that reads wrong or is in the wrong order for how you work.

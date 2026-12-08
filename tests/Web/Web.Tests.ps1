@@ -55,6 +55,22 @@ Describe 'Invoke-DeckhandApi' {
         Should -Invoke -ModuleName Deckhand.Web Start-Process -Times 1 -ParameterFilter { $ArgumentList -contains $tid -and ($ArgumentList -join ' ') -match 'Contoso Ltd' }
         (Invoke-DeckhandApi -Method POST -Path '/api/signin' -Body @{ tenantId = '99999999-2222-3333-4444-555555555555' }).Status | Should -Be 400
     }
+    It "asks a client sign-in for the failing task's scopes only" {
+        Mock -ModuleName Deckhand.Web Start-Process { }
+        Mock -ModuleName Deckhand.Web Get-DeckhandTask { [pscustomobject]@{ Id = 'user.card'; TenantScope = 'Client'; GraphScopes = @('User.Read.All', 'AuditLog.Read.All') } } -ParameterFilter { $Id -eq 'user.card' }
+        (Invoke-DeckhandApi -Method POST -Path '/api/signin' -Body @{ tenantId = $tid; taskId = 'user.card' }).Status | Should -Be 200
+        Should -Invoke -ModuleName Deckhand.Web Start-Process -Times 1 -ParameterFilter { $i = [array]::IndexOf([object[]]$ArgumentList, '-Scopes'); $i -ge 0 -and $ArgumentList[$i + 1] -eq 'User.Read.All,AuditLog.Read.All' }
+        (Invoke-DeckhandApi -Method POST -Path '/api/signin' -Body @{ tenantId = $tid; taskId = 'no.such.task' }).Status | Should -Be 400
+    }
+    It 'saves the client sign-in method and the Teams WAM switch, and refuses unknown methods' {
+        (Invoke-DeckhandApi -Method POST -Path '/api/settings' -Body @{ GraphClientSignIn = 'Browser' }).Status | Should -Be 400
+        (Invoke-DeckhandApi -Method POST -Path '/api/settings' -Body @{ GraphClientSignIn = 'DeviceCode'; TeamsDisableWAM = $false }).Status | Should -Be 200
+        $b = (Invoke-DeckhandApi -Method GET -Path '/api/settings').Body
+        $b.GraphClientSignIn | Should -Be 'DeviceCode'
+        $b.TeamsDisableWAM | Should -BeFalse
+        $b.Keys | Should -Not -Contain 'GraphDisableWAM'
+        Set-DeckhandSetting -Values @{ GraphClientSignIn = 'Auto'; TeamsDisableWAM = $true }
+    }
     It 'pins a tenant' {
         Invoke-DeckhandApi -Method POST -Path "/api/tenants/$tid/pin" | Out-Null
         Get-DeckhandSetting -Name PinnedTenants | Should -Contain $tid

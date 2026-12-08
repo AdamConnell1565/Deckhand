@@ -8,7 +8,7 @@
     Description = 'Enabled users whose password is exempt from the tenant expiry policy, with how old each password is.'
     Target      = 'Tenant'
     Connections = @('Graph')
-    GraphScopes = @('Directory.Read.All')   # only scopes in docs/setup.md, so no new consent is needed
+    GraphScopes = @('Directory.Read.All')
     Roles       = @()
     Keywords    = @('password', 'expiry', 'expire', 'never expires', 'security')
     Parameters  = @(

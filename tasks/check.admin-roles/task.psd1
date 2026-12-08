@@ -8,7 +8,7 @@
     Description = 'Everyone holding an Entra admin role, with Global Administrator count, admins without MFA, guest, synced and blocked admins.'
     Target      = 'Tenant'
     Connections = @('Graph')
-    GraphScopes = @('Directory.Read.All', 'RoleManagement.Read.Directory', 'AuditLog.Read.All', 'Reports.Read.All', 'UserAuthenticationMethod.ReadWrite.All')   # only scopes in docs/setup.md, so no new consent is needed
+    GraphScopes = @('Directory.Read.All', 'RoleManagement.Read.Directory', 'AuditLog.Read.All', 'Reports.Read.All', 'UserAuthenticationMethod.Read.All')
     Roles       = @()
     Keywords    = @('admin', 'roles', 'global admin', 'privileged', 'security')
 }

@@ -11,6 +11,19 @@ Describe 'Settings' {
         Get-DeckhandSetting -Name LogRetentionDays | Should -Be 30
         Get-DeckhandSetting -Name ShareMailboxLimitGB | Should -Be 50
     }
+    It 'defaults to automatic client sign-in and carries the old Teams WAM switch over' {
+        Get-DeckhandSetting -Name GraphClientSignIn | Should -Be 'Auto'
+        Get-DeckhandSetting -Name TeamsDisableWAM | Should -BeTrue
+        Set-DeckhandSetting -Values @{ GraphDisableWAM = $false; ClientId = 'old-app-id' }
+        Get-DeckhandSetting -Name TeamsDisableWAM | Should -BeFalse
+        $all = Get-DeckhandSetting
+        $all.Contains('GraphDisableWAM') | Should -BeFalse
+        $all.Contains('ClientId') | Should -BeFalse
+        $file = Join-Path (Get-DeckhandPath -Kind Data) 'settings.json'
+        $saved = Get-Content $file -Raw | ConvertFrom-Json -AsHashtable
+        $saved.Remove('GraphDisableWAM'); $saved.Remove('ClientId')
+        $saved | ConvertTo-Json | Set-Content $file
+    }
 }
 
 Describe 'Format-DeckhandResult' {

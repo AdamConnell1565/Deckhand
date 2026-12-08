@@ -8,11 +8,13 @@ function Start-DeckhandSignIn {
         which needs a window for its account picker, MFA and consent prompts.
     #>
     [CmdletBinding()]
-    param([string]$TenantId, [string]$TenantName)
+    param([string]$TenantId, [string]$TenantName, [string[]]$Scopes)
     $requestId = [guid]::NewGuid().ToString()
     $script = Join-Path (Get-DeckhandPath -Kind AppRoot) 'tools/SignIn-Deckhand.ps1'
     $argList = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`"", '-RequestId', $requestId)
     if ($TenantId) { $argList += @('-TenantId', $TenantId) }
+    $Scopes = @($Scopes | Where-Object { $_ -match '^[A-Za-z0-9.]+$' })
+    if ($Scopes) { $argList += @('-Scopes', ($Scopes -join ',')) }
     if ($TenantName) { $argList += @('-TenantName', "`"$($TenantName -replace '"', '')`"") }
     $file = Join-Path (Get-DeckhandPath -Kind Data) 'signin.json'
     Write-DeckhandJsonFile -Path $file -InputObject @{ status = 'starting'; requestId = $requestId; tenantId = $TenantId; at = [DateTime]::UtcNow.ToString('o') }

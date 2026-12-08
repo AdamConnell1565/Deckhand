@@ -8,7 +8,7 @@
     Description = 'For a user synced from on-prem AD: the exact PowerShell to run on a domain controller for what has to be done on-prem.'
     Target      = 'User'
     Connections = @('Graph')
-    GraphScopes = @('User.ReadWrite.All', 'Directory.Read.All')
+    GraphScopes = @('User.Read.All', 'Directory.Read.All')
     Roles       = @()
     Keywords    = @('hybrid', 'on-prem', 'onprem', 'ad', 'active directory', 'synced', 'dc')
     Parameters  = @(

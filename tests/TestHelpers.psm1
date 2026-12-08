@@ -51,7 +51,7 @@ $script:StubParameters = @(
     # Teams
     'AccountId', 'TelephoneNumber', 'NumberType', 'LocationId', 'EnterpriseVoiceEnabled', 'CapabilitiesContain', 'PstnAssignmentStatus', 'Top'
 )
-$script:StubSwitches = @('NoWelcome', 'DisableWAM', 'Shared', 'BypassSecurityGroupManagerCheck', 'Force', 'Archive', 'IncludeInactiveMailbox', 'SendAs', 'SendOnBehalf', 'RemoveAll')
+$script:StubSwitches = @('NoWelcome', 'DisableWAM', 'Shared', 'BypassSecurityGroupManagerCheck', 'Force', 'Archive', 'IncludeInactiveMailbox', 'SendAs', 'SendOnBehalf', 'RemoveAll', 'UseDeviceCode')
 
 function Initialize-DeckhandTest {
     <#

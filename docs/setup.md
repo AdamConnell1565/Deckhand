@@ -25,29 +25,54 @@ The first time, Microsoft may ask you to approve **Microsoft Graph Command Line 
 with the read scopes for GDAP relationships (`DelegatedAdminRelationship.Read.All`, `GroupMember.Read.All`,
 `User.Read`). That is the same prompt `Connect-MgGraph` shows.
 
-### Microsoft Graph Command Line Tools in each client
+### Signing in to a client (WAM, device code)
 
-Graph tasks need Microsoft Graph Command Line Tools to be approved (consented) in the client for the
-scopes below. Many tenants already have it from someone running the Graph module. Where it isn't, a task
-says "not approved in this client" and shows **Sign in to this client**: that opens the sign-in window for
-the client and asks for all the scopes at once, so one approval covers every task. Approving needs
-**Application Administrator** or **Cloud Application Administrator** in your GDAP roles for that client, or
-the client's own Global Administrator.
+Microsoft.Graph.Authentication 2.34+ signs in through Windows' account broker (WAM), and with Microsoft
+Graph Command Line Tools that can't be turned off (`Set-MgGraphOption -DisableLoginByWAM` only works with
+your own app registration). WAM sign-in to a **GDAP client** is known to fail on Windows
+([msgraph-sdk-powershell #3613](https://github.com/microsoftgraph/msgraph-sdk-powershell/issues/3613): it works
+to your own tenant and on macOS, and fails to customer tenants). Microsoft's workaround without an app
+registration is device code sign-in (`Connect-MgGraph -UseDeviceCode`), so Deckhand does this:
 
-Scopes Deckhand asks for (delegated Microsoft Graph). The source of truth is `config/graph-scopes.psd1`;
-a test fails if a task asks for a scope that isn't there or this table misses one:
+- **Settings > Client sign-in = Automatic** (default): the client sign-in window tries WAM first. If that
+  fails, it switches to device code in the same window: your browser opens `microsoft.com/devicelogin` and
+  you type the code shown in the window. If the device code works, Deckhand switches the setting to
+  **Device code**, and runs for clients use it from then on.
+- **Windows sign-in (WAM) only** or **Device code** force one method.
+
+Device code sign-in is blocked by Conditional Access in some tenants (Microsoft recommends blocking it for
+ordinary users). Through GDAP, the client's policies decide; if a client blocks it, use WAM for that client
+or do the task by hand. Sign-in logs show Microsoft Graph Command Line Tools either way, with "Device code"
+as the authentication protocol when it is used, the same as running `Connect-MgGraph -UseDeviceCode` by hand.
+
+### Microsoft Graph Command Line Tools in each client (approval)
+
+Graph tasks need Microsoft Graph Command Line Tools to be approved (consented) in the client for the scopes
+the task uses. Many tenants already have it from someone running the Graph module by hand.
+
+**Deckhand never approves anything on its own.** A run signs in without asking for scopes (plain
+`Connect-MgGraph`, which gets whatever is already approved), then checks the task's scopes are covered (a
+`ReadWrite` scope covers its `Read` scope, and `Directory.Read.All` covers reading users, groups, the
+organisation, domains and roles). If any are missing, the run stops before doing anything and names them,
+with a **Sign in to this client** button. That window asks only for that task's scopes; Microsoft shows its
+approval prompt for the missing ones, and you choose whether to approve. Cancel it and nothing changes in
+the client. Approving needs **Cloud Application Administrator** or **Application Administrator** in your
+GDAP roles for that client (delegated scopes only, so Privileged Role Administrator isn't needed), or the
+client's own Global Administrator.
+
+Scopes Deckhand's tasks use (delegated Microsoft Graph). Read-only tasks use read scopes only, so tenants
+where someone approved just the read scopes for the Graph module work for checks and the user card. The source of truth is `config/graph-scopes.psd1`;
+a test fails if a task uses a scope that isn't there or this table misses one:
 
 | Used for | Scopes |
 |---|---|
 | Partner tenant (client list) | `DelegatedAdminRelationship.Read.All`, `GroupMember.Read.All`, `User.Read` |
-| Users, groups, licences (Phases 1-2) | `User.Read.All`, `User.ReadWrite.All`, `UserAuthenticationMethod.ReadWrite.All`, `Group.Read.All`, `Group.ReadWrite.All`, `GroupMember.ReadWrite.All`, `Directory.Read.All`, `Organization.Read.All`, `Domain.Read.All`, `RoleManagement.Read.Directory` |
+| Users, groups, licences (Phases 1-2) | `User.Read.All`, `User.ReadWrite.All`, `UserAuthenticationMethod.Read.All`, `UserAuthenticationMethod.ReadWrite.All`, `Group.Read.All`, `Group.ReadWrite.All`, `GroupMember.ReadWrite.All`, `Directory.Read.All`, `Organization.Read.All`, `Domain.Read.All`, `RoleManagement.Read.Directory` |
 | SharePoint access (Phase 2) | `Sites.Read.All` |
 | Checks and reports (Phase 3) | `AuditLog.Read.All`, `Policy.Read.All`, `SecurityEvents.Read.All`, `IdentityRiskyUser.Read.All`, `Reports.Read.All`, `DelegatedPermissionGrant.Read.All`, `Application.Read.All` |
 | Intune devices: list, retire, wipe (Phase 4) | `DeviceManagementManagedDevices.Read.All`, `DeviceManagementManagedDevices.PrivilegedOperations.All` |
 
-Microsoft.Graph.Authentication 2.34+ signs in through Windows' account broker (WAM), and with Microsoft
-Graph Command Line Tools that can't be turned off. That is why the first sign-in happens in a visible
-window. Exchange, SharePoint and Teams need no approval in clients: they use Microsoft's own apps.
+Exchange, SharePoint and Teams need no approval in clients: they use Microsoft's own apps.
 
 ### GDAP roles for Teams (phone numbers)
 
@@ -85,12 +110,16 @@ between engineers.
   but Exchange Online may ask you to pick your account again for each run that touches mailboxes.
 - **Teams sign-in per run.** Like Exchange, each Teams run is a new process, so Teams may ask you to pick your
   account again. MicrosoftTeams 8.1.0 is pinned. If sign-in fails with a WAM error, `Connect-MicrosoftTeams`
-  has a `-DisableWAM` switch (7.8.1-preview and later); Deckhand passes it when the module has it and
-  Settings > "Graph and Teams sign-in in the browser" is on (default).
-- **ExchangeOnlineManagement 3.7 to 3.8 broke GDAP sign-in.** Version 3.9.2 is pinned with `-DisableWAM`
-  (Settings > "Exchange sign-in without WAM"). Test any upgrade before changing `config/modules.psd1`.
-  Microsoft will enforce stricter sign-in from 31 March 2027: versions older than 3.10.1 may then fail
-  interactive sign-in with WAM turned off. Test 3.10.1+ with GDAP in a lab tenant and move the pin before then.
+  has a `-DisableWAM` switch (7.8.1-preview and later, described by Microsoft as temporary); Deckhand passes it
+  when the module has it and Settings > "Teams sign-in without WAM" is on (default).
+- **Graph sign-in per client.** Each client is its own sign-in. With device code, the first run in a new client
+  may need **Sign in to this client** once; after that, runs there reuse it. All-clients reports may stop at
+  clients you haven't signed in to yet, and say so per client.
+- **Exchange Online module and GDAP.** Microsoft documents that WAM tokens can miss the role claims that
+  `-DelegatedOrganization` needs, so Deckhand passes `-DisableWAM` (Settings > "Exchange sign-in without WAM").
+  3.7 to 3.8 broke GDAP sign-in. Version 3.10.1 is pinned because Microsoft enforces stricter sign-in from
+  31 March 2027 (MC1483974): older versions may then fail interactive sign-in on PowerShell 7 with WAM off.
+  3.10 needs PowerShell 7.6, which setup now downloads. Not yet tested with GDAP: check it in the first run.
 - **SharePoint Online module on PowerShell 7.** It is a Windows PowerShell module, so Deckhand imports it with
   `-UseWindowsPowerShell` (a hidden Windows PowerShell 5.1 process). Check that the sign-in window appears
   and that OneDrive handover works in a lab tenant before relying on it.

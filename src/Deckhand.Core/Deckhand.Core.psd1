@@ -4,7 +4,7 @@
     GUID              = '5d3c1a8e-2f0b-4f5e-9a51-6f0f1d2c7a01'
     Author            = 'Deckhand contributors'
     Description       = 'Deckhand core: paths, settings, logging, output text, task discovery, role checks, profiles. No Microsoft 365 calls.'
-    PowerShellVersion = '7.4'
+    PowerShellVersion = '7.6'
     FunctionsToExport = '*'
     CmdletsToExport   = @()
     AliasesToExport   = @()

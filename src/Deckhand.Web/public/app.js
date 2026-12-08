@@ -61,16 +61,19 @@ async function start() {
 
 // ---------- sign-in ----------
 // Deckhand signs in exactly like Connect-MgGraph (Microsoft Graph Command Line Tools app, no app
-// registration). The first sign-in, and any consent prompt, happen in a visible PowerShell window.
+// registration). The first sign-in, and any approval (consent) prompt, happen in a visible PowerShell
+// window. For a client, the window asks only for the scopes of the task that needed it (taskId).
 function updateSignInButton() {
   const b = $('signInBtn');
   if (state.session.tech) { b.className = 'ghost'; b.textContent = state.session.tech; b.title = 'Signed in. Click to sign in again.'; }
   else { b.className = ''; b.textContent = 'Sign in'; b.title = 'Sign in with your MSP admin account'; }
 }
-async function signIn(tenant) {
+async function signIn(tenant, taskId) {
   const label = tenant ? tenant.Name : 'your MSP account';
   let req;
-  try { req = await api('POST', '/api/signin', tenant ? { tenantId: tenant.TenantId } : {}); }
+  const body = tenant ? { tenantId: tenant.TenantId } : {};
+  if (tenant && taskId) body.taskId = taskId;
+  try { req = await api('POST', '/api/signin', body); }
   catch (e) { toast(e.message, 8000); return false; }
   toast(`A sign-in window has opened for ${label}. Finish signing in there.`, 8000);
   const until = Date.now() + 10 * 60 * 1000;
@@ -92,11 +95,12 @@ async function signIn(tenant) {
 }
 const needsSignIn = (msg) => /Sign in to this client|Click Sign in/i.test(msg || '');
 // An error message, with a "Sign in to this client" button when the error says that would fix it.
-function errBox(msg, cls = 'error') {
+// taskId: the task that failed, so the sign-in window asks for that task's scopes.
+function errBox(msg, cls = 'error', taskId = state.task && state.task.id) {
   if (!needsSignIn(msg)) return el('div', { class: cls }, msg);
-  const t = state.tenant;
+  const t = /partner tenant|Click Sign in at the top/i.test(msg) ? null : state.tenant;
   return el('div', { class: cls }, msg, el('div', { style: { marginTop: '8px' } },
-    el('button', { onclick: () => signIn(t || null) }, t ? 'Sign in to this client' : 'Sign in')));
+    el('button', { onclick: () => signIn(t || null, taskId) }, t ? 'Sign in to this client' : 'Sign in')));
 }
 
 async function loadTenants() {
@@ -258,7 +262,7 @@ function renderUserDetails() {
   const c = state.userCard;
   if (!c) return null;
   if (c.loading) return el('div', { class: 'status-line' }, c.status);
-  if (c.error) return errBox('User details: ' + c.error, 'error small');
+  if (c.error) return errBox('User details: ' + c.error, 'error small', 'user.card');
   return el('div', { style: { marginTop: '10px' } }, renderData(c.data));
 }
 
@@ -269,7 +273,7 @@ async function searchUsers(q, box) {
     const run = await api('POST', '/api/runs', { taskId: 'user.search', mode: 'query', tenantId: state.tenant.TenantId, parameters: { Query: q } });
     const done = await waitForRun(run.runId, (ev) => { if (ev.type === 'status') box.firstChild.textContent = ev.message + '...'; });
     const err = done.events.find(e => e.type === 'error');
-    if (err) { box.replaceChildren(errBox(err.message)); return; }
+    if (err) { box.replaceChildren(errBox(err.message, 'error', 'user.search')); return; }
     const data = done.events.find(e => e.type === 'data');
     const rows = arr(data && data.data);
     if (!rows.length) { box.replaceChildren(el('div', { class: 'muted' }, 'No users found.')); return; }
@@ -698,12 +702,15 @@ async function renderSettings(m) {
   const f = (k, label, help, type = 'text') => [el('label', { for: 's_' + k }, label),
     type === 'bool' ? el('input', { type: 'checkbox', id: 's_' + k, checked: !!s[k] }) : el('input', { id: 's_' + k, value: s[k] ?? '', placeholder: help || '' })];
   const style = el('select', { id: 's_ConfirmationStyle' }, ['typed', 'click'].map(o => el('option', { value: o, selected: s.ConfirmationStyle === o }, o === 'typed' ? 'Type the username' : 'Single click')));
+  const signInModes = [['Auto', 'Automatic (Windows sign-in, then device code if that fails)'], ['Windows', 'Windows sign-in (WAM) only'], ['DeviceCode', 'Device code (microsoft.com/devicelogin)']];
+  const clientSignIn = el('select', { id: 's_GraphClientSignIn' }, signInModes.map(([o, t]) => el('option', { value: o, selected: (s.GraphClientSignIn || 'Auto') === o }, t)));
   const save = async () => {
     const v = {};
     for (const k of ['AccentColor']) v[k] = $('s_' + k).value.trim();
     for (const k of ['LogRetentionDays', 'IdleTimeoutMinutes']) v[k] = Number($('s_' + k).value);
-    for (const k of ['ExchangeDisableWAM', 'GraphDisableWAM', 'IncludePasswordInCopy']) v[k] = $('s_' + k).checked;
+    for (const k of ['ExchangeDisableWAM', 'TeamsDisableWAM', 'IncludePasswordInCopy']) v[k] = $('s_' + k).checked;
     v.ConfirmationStyle = style.value;
+    v.GraphClientSignIn = clientSignIn.value;
     try { await api('POST', '/api/settings', v); state.session = await api('GET', '/api/session'); toast('Saved'); } catch (e) { toast(e.message, 5000); }
   };
   m.replaceChildren(el('div', { class: 'card' }, el('h2', {}, 'Settings'),
@@ -711,7 +718,8 @@ async function renderSettings(m) {
       el('label', {}, 'Destructive task confirmation'), style,
       f('IncludePasswordInCopy', 'Include passwords in copied text by default', '', 'bool'),
       f('ExchangeDisableWAM', 'Exchange sign-in without WAM (GDAP fix)', '', 'bool'),
-      f('GraphDisableWAM', 'Teams sign-in in the browser, not WAM', '', 'bool'),
+      f('TeamsDisableWAM', 'Teams sign-in without WAM', '', 'bool'),
+      el('label', { for: 's_GraphClientSignIn' }, 'Client sign-in (Microsoft Graph)'), clientSignIn,
       f('LogRetentionDays', 'Keep logs for (days)'),
       f('IdleTimeoutMinutes', 'Close after idle (minutes)'),
       f('AccentColor', 'Accent colour'),

@@ -6,7 +6,7 @@ that can be written, tested and merged without touching anyone else's. Read this
 ## Layout
 
 ```
-Start-Deckhand.ps1          launcher (PowerShell 7.4+)
+Start-Deckhand.ps1          launcher (PowerShell 7.6+)
 Install-Deckhand.ps1/.cmd   one-time, no-admin setup: portable pwsh, pinned modules, shortcuts
 config/modules.psd1         pinned module versions
 profiles/                   MSP-default task profiles (<name>.default.json)

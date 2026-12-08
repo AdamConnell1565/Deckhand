@@ -24,7 +24,7 @@ function Connect-DeckhandTeams {
           about GDAP; there is no -DelegatedOrganization equivalent and none is needed.
         - -DisableWAM (7.8.1-preview and later) exists as a workaround for WAM sign-in errors. Workers run with
           no console window for the WAM dialog to sit on, so Deckhand passes it when the module has it and the
-          GraphDisableWAM setting is on (default), as it does for Graph and Exchange.
+          TeamsDisableWAM setting is on (default), as it does for Exchange.
         - 7.9.0 renamed the phone number parameters to -TelephoneNumber / -NumberType; -PhoneNumber /
           -PhoneNumberType remain as aliases.
         MicrosoftTeams is pinned in config\modules.psd1. Each worker is a new process, so the engineer may be asked
@@ -34,7 +34,7 @@ function Connect-DeckhandTeams {
     param(
         [Parameter(Mandatory)][string]$TenantId,
         [string]$AccountId,
-        [bool]$DisableWAM = [bool](Get-DeckhandSetting -Name GraphDisableWAM)
+        [bool]$DisableWAM = [bool](Get-DeckhandSetting -Name TeamsDisableWAM)
     )
     $params = @{ TenantId = $TenantId; ErrorAction = 'Stop' }
     if ($AccountId) { $params.AccountId = $AccountId }

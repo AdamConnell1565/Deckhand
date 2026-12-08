@@ -140,6 +140,25 @@ Describe 'Worker host (in process)' {
         } finally { $env:DECKHAND_TASKS = Join-Path $PSScriptRoot '..' 'fixtures' 'tasks' }
     }
 
+    It "uses a device code for clients when the setting says so, and asks for no scopes" {
+        $dir = Join-Path $TestDrive 'tasks3/test.devicecode'
+        New-Item -ItemType Directory -Path $dir -Force | Out-Null
+        "@{ Id='test.devicecode'; Name='C'; Version='1.0.0'; Category='Reports'; Kind='query'; Target='Tenant'; Description='d'; Connections=@('Graph'); GraphScopes=@('User.Read.All') }" | Set-Content (Join-Path $dir 'task.psd1')
+        'function Invoke-Query { param($Context) 1 }' | Set-Content (Join-Path $dir 'task.ps1')
+        $env:DECKHAND_TASKS = Join-Path $TestDrive 'tasks3'
+        try {
+            Mock -ModuleName Deckhand.Worker Connect-DeckhandGraph { [pscustomobject]@{ Account = 'tech@msp.example' } }
+            Set-DeckhandSetting -Values @{ GraphClientSignIn = 'DeviceCode' }
+            $f = New-RunFolder @{ mode = 'query'; taskId = 'test.devicecode'; tenant = (New-TestTenant) }
+            Invoke-DeckhandWorkerHost -RunFolder $f
+            Should -Invoke -ModuleName Deckhand.Worker Connect-DeckhandGraph -Times 1 -ParameterFilter { $UseDeviceCode -and $Scopes -contains 'User.Read.All' -and -not $RequestScopes }
+            Set-DeckhandSetting -Values @{ GraphClientSignIn = 'Auto' }
+            $f = New-RunFolder @{ mode = 'query'; taskId = 'test.devicecode'; tenant = (New-TestTenant) }
+            Invoke-DeckhandWorkerHost -RunFolder $f
+            Should -Invoke -ModuleName Deckhand.Worker Connect-DeckhandGraph -Times 1 -ParameterFilter { -not $UseDeviceCode }
+        } finally { $env:DECKHAND_TASKS = Join-Path $PSScriptRoot '..' 'fixtures' 'tasks'; Set-DeckhandSetting -Values @{ GraphClientSignIn = 'Auto' } }
+    }
+
     It 'reports a sign-in failure as an error event' {
         $dir = Join-Path $TestDrive 'tasks2/test.signin'
         New-Item -ItemType Directory -Path $dir -Force | Out-Null

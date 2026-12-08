@@ -17,8 +17,12 @@ function Get-DeckhandSetting {
         ConfirmationStyle     = 'typed'     # typed | click
         AccentColor           = '#4cc2ff'
         IdleTimeoutMinutes    = 30
-        ExchangeDisableWAM    = $true
-        GraphDisableWAM       = $true      # browser sign-in for Graph (WAM needs a console window and the broker redirect URI)
+        ExchangeDisableWAM    = $true      # Microsoft's fix for GDAP (-DelegatedOrganization): WAM tokens can miss role claims
+        TeamsDisableWAM       = $true      # Connect-MicrosoftTeams -DisableWAM (temporary switch in the module; used while it exists)
+        # How the sign-in window signs in to a client's Graph (Microsoft Graph Command Line Tools always uses
+        # WAM on Windows, and WAM sign-in to GDAP clients is known to fail): Auto = WAM first, then device code,
+        # and remember DeviceCode if that was needed; Windows = WAM only; DeviceCode = device code only.
+        GraphClientSignIn     = 'Auto'
         IncludePasswordInCopy = $true
         RequireSignedTasks    = $false      # turn on once the MSP signs task folders
         ShareMailboxLimitGB   = 50
@@ -27,7 +31,12 @@ function Get-DeckhandSetting {
     }
     $file = Join-Path (Get-DeckhandPath -Kind Data) 'settings.json'
     $saved = Read-DeckhandJsonFile -Path $file -Default @{}
-    foreach ($key in $saved.Keys) { $defaults[$key] = $saved[$key] }
+    # Before Dec 2026 the Teams switch was called GraphDisableWAM.
+    if ($saved.Contains('GraphDisableWAM') -and -not $saved.Contains('TeamsDisableWAM')) { $saved['TeamsDisableWAM'] = $saved['GraphDisableWAM'] }
+    foreach ($key in $saved.Keys) {
+        if ($key -in 'GraphDisableWAM', 'ClientId', 'AppId') { continue }   # retired settings (no app registration any more)
+        $defaults[$key] = $saved[$key]
+    }
 
     if ($Name) { return $defaults[$Name] }
     $defaults

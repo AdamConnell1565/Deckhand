@@ -32,13 +32,20 @@ function Invoke-DeckhandApi {
                 }
             }
             '^POST /signin$' {
-                $tid = [string]$Body.tenantId; $name = ''
+                $tid = [string]$Body.tenantId; $name = ''; $scopes = @()
                 if ($tid) {
                     $tenant = Get-DeckhandTenant -TenantId $tid
                     if (-not $tenant) { return & $bad 400 'Unknown client. Refresh the client list first.' }
                     $name = [string]$tenant.Name
+                    # Ask only for the scopes of the task that needed the sign-in, so any approval prompt
+                    # covers what that task uses and nothing more.
+                    if ($Body.taskId) {
+                        $t = Get-DeckhandTask -Id ([string]$Body.taskId)
+                        if (-not $t) { return & $bad 400 'Unknown task.' }
+                        if ($t.TenantScope -ne 'Partner') { $scopes = @($t.GraphScopes | Where-Object { $_ }) }
+                    }
                 }
-                return & $ok @{ requestId = (Start-DeckhandSignIn -TenantId $tid -TenantName $name) }
+                return & $ok @{ requestId = (Start-DeckhandSignIn -TenantId $tid -TenantName $name -Scopes $scopes) }
             }
             '^GET /signin$' {
                 $file = Join-Path (Get-DeckhandPath -Kind Data) 'signin.json'
@@ -46,16 +53,17 @@ function Invoke-DeckhandApi {
             }
             '^GET /settings$' {
                 $s = Get-DeckhandSetting
-                $keys = 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'GraphDisableWAM', 'IncludePasswordInCopy', 'RequireSignedTasks'
+                $keys = 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'TeamsDisableWAM', 'GraphClientSignIn', 'IncludePasswordInCopy', 'RequireSignedTasks'
                 $out = [ordered]@{}; foreach ($k in $keys) { $out[$k] = $s[$k] }
                 $out.LogFolder = Get-DeckhandPath -Kind Logs
                 return & $ok $out
             }
             '^POST /settings$' {
-                $allowed = 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'GraphDisableWAM', 'IncludePasswordInCopy'
+                $allowed = 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'TeamsDisableWAM', 'GraphClientSignIn', 'IncludePasswordInCopy'
                 $v = @{}
                 foreach ($k in $Body.Keys) { if ($k -in $allowed) { $v[$k] = $Body[$k] } }
                 if ($v.ConfirmationStyle -and $v.ConfirmationStyle -notin 'typed', 'click') { return & $bad 400 'Confirmation style must be typed or click.' }
+                if ($v.GraphClientSignIn -and $v.GraphClientSignIn -notin 'Auto', 'Windows', 'DeviceCode') { return & $bad 400 'Client sign-in must be Auto, Windows or DeviceCode.' }
                 Set-DeckhandSetting -Values $v
                 return & $ok @{ saved = @($v.Keys) }
             }

@@ -8,7 +8,7 @@
     Description = 'Shared, room and equipment mailboxes whose account can still sign in, and which of them hold a licence.'
     Target      = 'Tenant'
     Connections = @('Graph', 'Exchange')
-    GraphScopes = @('Directory.Read.All')   # only scopes in docs/setup.md, so no new consent is needed
+    GraphScopes = @('Directory.Read.All')
     Roles       = @()
     Keywords    = @('shared mailbox', 'sign-in', 'block', 'room', 'resource', 'security')
 }

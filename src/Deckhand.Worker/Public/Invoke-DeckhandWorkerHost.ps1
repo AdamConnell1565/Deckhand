@@ -58,8 +58,11 @@ function Invoke-DeckhandWorkerHost {
         } else { $tenant.TenantId }
         if ($task.Connections -contains 'Graph' -and $graphTenant) {
             Write-DeckhandStatus -Message 'Signing in to Microsoft Graph'
-            $scopes = @($task.GraphScopes); if (-not $scopes) { $scopes = @('User.Read') }
-            $mg = Connect-DeckhandGraph -TenantId $graphTenant -Scopes $scopes
+            # No scopes are requested: the sign-in gets what Microsoft Graph Command Line Tools is already
+            # approved for, and Connect-DeckhandGraph checks the task's scopes are covered (never a consent prompt here).
+            $graphParams = @{ TenantId = $graphTenant; Scopes = @($task.GraphScopes | Where-Object { $_ }) }
+            if ($task.TenantScope -ne 'Partner' -and (Get-DeckhandSetting -Name GraphClientSignIn) -eq 'DeviceCode') { $graphParams.UseDeviceCode = $true }
+            $mg = Connect-DeckhandGraph @graphParams
             $connected.Graph = $true
             if (-not $context.Tech -and $mg.Account) { $context.Tech = $mg.Account; $logRun.Tech = $mg.Account }
             Write-DeckhandEvent -Event ([ordered]@{ type = 'signedIn'; account = $mg.Account })

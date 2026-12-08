@@ -15,7 +15,7 @@ result comes out as plain text to paste into an Autotask time entry.
 **One command.** Open a normal PowerShell window (not as admin) and paste:
 
 ```powershell
-irm https://raw.githubusercontent.com/AdamConnell1565/deckhand/main/install.ps1 | iex
+irm https://raw.githubusercontent.com/AdamConnell1565/Deckhand/main/install.ps1 | iex
 ```
 
 It downloads the latest Deckhand into `%LOCALAPPDATA%\Deckhand\app`, then runs the setup below for you.

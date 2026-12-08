@@ -4,7 +4,7 @@
 .DESCRIPTION
     Run this in a normal (non-admin) PowerShell window:
 
-        irm https://raw.githubusercontent.com/AdamConnell1565/deckhand/main/install.ps1 | iex
+        irm https://raw.githubusercontent.com/AdamConnell1565/Deckhand/main/install.ps1 | iex
 
     1. Downloads the latest Deckhand from GitHub as a zip (git is not needed).
     2. Unpacks it into %LOCALAPPDATA%\Deckhand\app. On an update, the portable PowerShell (runtime\)
@@ -20,7 +20,7 @@
     $ProgressPreference = 'SilentlyContinue'
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-    $repo   = if ($env:DECKHAND_REPO) { $env:DECKHAND_REPO } else { 'AdamConnell1565/deckhand' }
+    $repo   = if ($env:DECKHAND_REPO) { $env:DECKHAND_REPO } else { 'AdamConnell1565/Deckhand' }
     $branch = if ($env:DECKHAND_BRANCH) { $env:DECKHAND_BRANCH } else { 'main' }
     $appDir = if ($env:DECKHAND_APPDIR) { $env:DECKHAND_APPDIR } else { Join-Path $env:LOCALAPPDATA 'Deckhand\app' }
     $keep   = @('runtime', 'modules')

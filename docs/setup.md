@@ -10,7 +10,7 @@ in your tenant or your clients' tenants, and no client ID, app name or user agen
 | Microsoft Graph | `Connect-MgGraph -TenantId <client> -Scopes ...` (Microsoft.Graph.Authentication) | Microsoft Graph Command Line Tools |
 | Exchange Online | `Connect-ExchangeOnline -DelegatedOrganization <client>` | Microsoft Exchange REST API Based Powershell |
 | Teams | `Connect-MicrosoftTeams -TenantId <client>` | Microsoft Teams PowerShell |
-| SharePoint (OneDrive handover only) | `Connect-SPOService` | SharePoint Online Management Shell |
+| SharePoint (OneDrive handover, SharePoint groups) | `Connect-SPOService` | SharePoint Online Management Shell |
 
 You sign in with your MSP admin account; through GDAP, your roles in each client decide what you can do.
 
@@ -122,4 +122,6 @@ between engineers.
   3.10 needs PowerShell 7.6, which setup now downloads. Not yet tested with GDAP: check it in the first run.
 - **SharePoint Online module on PowerShell 7.** It is a Windows PowerShell module, so Deckhand imports it with
   `-UseWindowsPowerShell` (a hidden Windows PowerShell 5.1 process). Check that the sign-in window appears
-  and that OneDrive handover works in a lab tenant before relying on it.
+  and that OneDrive handover and SharePoint site access (Visitors, sites without a Microsoft 365 group) work
+  in a lab tenant before relying on it. Tasks that only sometimes need SharePoint (site access, new starter)
+  connect it only for those steps, so without the SharePoint Administrator role the rest still runs.

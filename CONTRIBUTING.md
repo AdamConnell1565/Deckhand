@@ -145,7 +145,11 @@ step list first, ticks the rows to run, and types the row count to confirm.
 
 ### What the host does for you (don't repeat it)
 
-- Signs in to Graph/Exchange/SharePoint/Teams for the chosen client, from the manifest. Never call `Connect-*` yourself.
+- Signs in to Graph/Exchange/SharePoint/Teams for the chosen client, from the manifest. Never call `Connect-*` yourself, with one
+  exception: a Graph task where only some steps need SharePoint (e.g. `sharepoint.access` Visitors) calls
+  `Connect-DeckhandSharePointOnDemand -Tenant $Context.Tenant` for those steps instead of listing `SharePoint` in
+  Connections, so an engineer without SharePoint Administrator can still run the Graph steps. Check the role first
+  (`Test-DeckhandRole`) and mark the SharePoint steps `notPermitted` without it.
 - Marks steps whose `RequiredRoles` the engineer doesn't hold as **not permitted** before anything runs.
 - Applies the engineer's ticks and choices; locked steps (`blocked`, `notPermitted`, `onPrem`) can never be switched on.
 - **Execute re-runs `Invoke-Preflight`** on fresh data before `Invoke-Task`, so safeguards always see current state.

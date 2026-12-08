@@ -29,6 +29,7 @@ $script:ExternalCommands = @(
     'Get-AcceptedDomain'
     # SharePoint Online Management Shell
     'Connect-SPOService', 'Disconnect-SPOService', 'Get-SPOSite', 'Get-SPOUser', 'Set-SPOUser'
+    'Get-SPOSiteGroup', 'Add-SPOUser', 'Remove-SPOUser'
     # MicrosoftTeams
     'Connect-MicrosoftTeams', 'Disconnect-MicrosoftTeams'
     'Get-CsOnlineUser', 'Get-CsPhoneNumberAssignment', 'Set-CsPhoneNumberAssignment', 'Remove-CsPhoneNumberAssignment'
@@ -48,6 +49,7 @@ $script:StubParameters = @(
     'FolderScope', 'IncludeOldestAndNewestItems', 'WindowsEmailAddress'
     # SharePoint
     'Url', 'ModernAuth', 'AuthenticationUrl', 'Site', 'LoginName', 'IsSiteCollectionAdmin', 'IncludePersonalSite', 'Limit'
+    'Group'
     # Teams
     'AccountId', 'TelephoneNumber', 'NumberType', 'LocationId', 'EnterpriseVoiceEnabled', 'CapabilitiesContain', 'PstnAssignmentStatus', 'Top'
 )

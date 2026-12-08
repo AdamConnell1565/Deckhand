@@ -10,7 +10,7 @@ function Get-DeckhandRunEvent {
     if ($RunId -notmatch '^[\w-]+$') { throw 'Bad run id.' }
     $file = Join-Path (Join-Path (Get-DeckhandPath -Kind Runs) $RunId) 'events.jsonl'
     if (-not (Test-Path $file)) { return @() }
-    $lines = [IO.File]::ReadAllLines($file)
+    $lines = @(Read-DeckhandFileLine -Path $file)
     $out = for ($i = $After; $i -lt $lines.Count; $i++) {
         if ([string]::IsNullOrWhiteSpace($lines[$i])) { continue }
         try { $e = $lines[$i] | ConvertFrom-Json -AsHashtable -Depth 20 } catch { continue }  # half-written last line

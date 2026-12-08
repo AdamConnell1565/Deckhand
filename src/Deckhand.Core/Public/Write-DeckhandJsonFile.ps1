@@ -9,5 +9,12 @@ function Write-DeckhandJsonFile {
     if ($dir -and -not (Test-Path $dir)) { New-Item -ItemType Directory -Path $dir -Force | Out-Null }
     $tmp = "$Path.$([guid]::NewGuid().ToString('n')).tmp"
     $InputObject | ConvertTo-Json -Depth 20 | Set-Content -Path $tmp -Encoding utf8
-    Move-Item -Path $tmp -Destination $Path -Force
+    # On Windows the replace fails while another process has the file open: retry briefly.
+    for ($attempt = 1; ; $attempt++) {
+        try { Move-Item -Path $tmp -Destination $Path -Force -ErrorAction Stop; break }
+        catch {
+            if ($attempt -ge 20) { Remove-Item -Path $tmp -Force -ErrorAction SilentlyContinue; throw }
+            Start-Sleep -Milliseconds 50
+        }
+    }
 }

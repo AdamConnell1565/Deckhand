@@ -33,5 +33,5 @@ function Write-DeckhandLog {
     $safeTask = ($Run.TaskId -replace '[^\w\.-]', '_')
     $file = Join-Path (Get-DeckhandPath -Kind Logs) "$($date)_$($safeTask)_$($Run.RunId).jsonl"
     $json = $line | ConvertTo-Json -Depth 10 -Compress
-    [IO.File]::AppendAllText($file, $json + "`n", [Text.UTF8Encoding]::new($false))
+    Add-DeckhandFileLine -Path $file -Line $json
 }

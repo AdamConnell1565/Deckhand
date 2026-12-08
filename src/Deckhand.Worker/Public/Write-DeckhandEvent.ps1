@@ -9,5 +9,5 @@ function Write-DeckhandEvent {
     if (-not $Event.Contains('at')) { $Event['at'] = [DateTime]::UtcNow.ToString('o') }
     Protect-DeckhandEventSecret -Node $Event
     $json = $Event | ConvertTo-Json -Depth 20 -Compress
-    [IO.File]::AppendAllText((Join-Path $RunFolder 'events.jsonl'), $json + "`n", [Text.UTF8Encoding]::new($false))
+    Add-DeckhandFileLine -Path (Join-Path $RunFolder 'events.jsonl') -Line $json
 }

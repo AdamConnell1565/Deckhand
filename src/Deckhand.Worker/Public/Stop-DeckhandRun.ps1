@@ -15,6 +15,6 @@ function Stop-DeckhandRun {
         $child = Get-DeckhandJson -Path (Join-Path $folder 'child.json')
         if ($child.runId -and $child.runId -ne $RunId) { Stop-DeckhandRun -RunId $child.runId -Confirm:$false }
         $line = @{ type = 'end'; status = 'failed'; error = 'Stopped by the engineer.'; at = [DateTime]::UtcNow.ToString('o') } | ConvertTo-Json -Compress
-        [IO.File]::AppendAllText((Join-Path $folder 'events.jsonl'), $line + "`n")
+        Add-DeckhandFileLine -Path (Join-Path $folder 'events.jsonl') -Line $line
     }
 }

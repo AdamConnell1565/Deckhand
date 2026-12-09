@@ -73,3 +73,28 @@ tr.click { cursor: pointer; } tr.click:hover { background: var(--panel2); }
 #cmdResults li { padding: 6px 8px; border-radius: 5px; }
 #cmdResults li.sel { background: var(--panel2); outline: 1px solid var(--accent); }
 .toast { position: fixed; bottom: 18px; right: 18px; background: var(--panel2); border: 1px solid var(--line); padding: 10px 14px; border-radius: 8px; }
+
+/* Commands and responses (run transcript): console style */
+details.tx { margin-top: 12px; }
+details.tx > summary { cursor: pointer; padding: 4px 0; }
+.tx-tools { margin: 6px 0; flex-wrap: wrap; }
+.tx-console { background: #0b0c0f; border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; max-height: 480px; overflow: auto;
+  font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; line-height: 1.45; }
+.tx-entry { border-bottom: 1px solid #1f232c; padding: 6px 0; }
+.tx-entry:last-child { border-bottom: 0; }
+.tx-entry.failed { border-left: 3px solid var(--bad); padding-left: 7px; }
+.tx-cmd { display: flex; gap: 10px; align-items: baseline; color: var(--muted); font-size: 11.5px; }
+.tx-n { color: var(--muted); min-width: 30px; }
+.tx-kind { padding: 0 6px; border-radius: 8px; border: 1px solid var(--line); }
+.tx-kind.graph { color: #58a6ff; } .tx-kind.exchange { color: #3fb950; } .tx-kind.teams { color: #a371f7; } .tx-kind.sharepoint { color: #39c5cf; }
+.tx-meta { margin-left: auto; } .tx-meta.bad { color: var(--bad); }
+.tx-line { color: #f0f3f6; white-space: pre-wrap; word-break: break-all; margin-top: 2px; }
+.tx-prompt { color: var(--accent); }
+.tx-block { margin: 4px 0 0 14px; }
+.tx-block > summary { cursor: pointer; color: var(--muted); font-size: 11.5px; }
+.tx-block pre, .tx-error { margin: 4px 0 0; white-space: pre-wrap; word-break: break-word; color: #c9d1d9; max-height: 360px; overflow: auto; }
+.tx-error { color: var(--bad); margin-left: 14px; }
+.tx-none, .tx-empty { color: var(--muted); margin-left: 14px; font-size: 11.5px; }
+.tx-warn { color: var(--warn); margin-left: 14px; }
+.tx-section { color: var(--accent); margin: 8px 0 2px; font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; }
+.tx-section::before { content: '── '; } .tx-section::after { content: ' ──'; }

@@ -153,6 +153,12 @@ step list first, ticks the rows to run, and types the row count to confirm.
 - Unticked/locked steps get `[SKIP]`/`[BLOCKED]` lines with the reason automatically. You only report steps you ran.
 - Orders results by the step list. Several results for one step use ids `<stepId>:<something>` (e.g. `groups:<groupId>`).
 - Writes the JSON Lines log (secrets stripped), turns exceptions into one-line Microsoft errors, formats the Autotask text.
+- Records every command in the run's **Commands and responses** transcript (`runs\<id>\transcript.jsonl`, shown in the UI):
+  each `Invoke-DeckhandGraph` request (method, URL, body, response or error, each page) and each Exchange, Teams,
+  SharePoint and Graph module cmdlet (parameters, output, errors). Secrets are hidden by key name (`password`,
+  `secret`, `token`, `credential`...), SecureString/PSCredential values and typed password fields, so keep secrets
+  in keys or parameters named like that. Nothing to do in your task; it is another reason to keep Graph inside
+  `Invoke-DeckhandGraph` and Exchange inside the EXO cmdlets.
 
 ### Rules
 

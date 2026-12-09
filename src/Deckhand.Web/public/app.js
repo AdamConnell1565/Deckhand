@@ -4,7 +4,8 @@
 
 const state = {
   csrf: null, session: {}, tenants: [], refreshedAt: null, tenant: null, tasks: [],
-  user: null, task: null, preflight: null, run: null, view: 'home', lastText: '', poll: null
+  user: null, task: null, preflight: null, run: null, view: 'home', lastText: '', poll: null,
+  tx: {}   // run transcripts ("Commands and responses"), by run id
 };
 
 // ---------- helpers ----------
@@ -171,17 +172,140 @@ async function refreshTenants() {
 }
 
 // Polls a run until it ends. onEvent sees each new event. Returns { status, events }.
-async function waitForRun(runId, onEvent) {
+// opts.transcript: also keep the run's "Commands and responses" up to date while it runs.
+async function waitForRun(runId, onEvent, opts = {}) {
   let after = 0; const all = [];
   for (;;) {
     const r = await api('GET', `/api/runs/${runId}/events?after=${after}`);
     for (const ev of arr(r.events)) { all.push(ev); after = Math.max(after, ev.index); if (onEvent) onEvent(ev); }
+    if (opts.transcript) await pollTranscript(runId);
     if (r.status !== 'running') {
+      if (opts.transcript) await pollTranscript(runId);
       if (r.status === 'crashed') all.push({ type: 'error', message: 'The worker process stopped unexpectedly. Check crash.txt in the run folder.' });
       return { status: r.status, events: all };
     }
     await new Promise(res => setTimeout(res, 700));
   }
+}
+
+// ---------- run transcript: every command sent and every response, in order ----------
+// Each run's panel is built once and kept (state.tx[runId].el), so re-rendering the page moves it
+// instead of rebuilding it: expanded responses and the scroll position survive live updates.
+function txStore(runId) {
+  if (!state.tx[runId]) state.tx[runId] = { runId, entries: [], offset: 0, el: null, list: null, busy: false, fetched: false };
+  return state.tx[runId];
+}
+
+async function pollTranscript(runId) {
+  const s = txStore(runId);
+  if (s.busy) return;
+  s.busy = true; s.fetched = true;
+  try {
+    const r = await api('GET', `/api/runs/${runId}/transcript?offset=${s.offset}`);
+    s.offset = r.offset || s.offset;
+    for (const e of arr(r.entries)) { s.entries.push(e); if (s.list) appendTx(s, e); }
+    updateTxHeader(s);
+  } catch (e) { /* the next poll tries again */ } finally { s.busy = false; }
+}
+
+// Panel for a run that has already finished (bulk rows, all-clients rows): loads once when first shown.
+function txPanelFor(runId) {
+  if (!runId) return null;
+  const s = txStore(runId);
+  if (!s.fetched) pollTranscript(runId);
+  return txPanel(runId);
+}
+
+const txKinds = { graph: 'Graph', exchange: 'Exchange', teams: 'Teams', sharepoint: 'SharePoint', powershell: 'PowerShell' };
+const txTime = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+const txSize = (n) => n >= 1048576 ? (n / 1048576).toFixed(1) + ' MB' : n >= 1024 ? Math.round(n / 1024) + ' KB' : n + ' chars';
+const txLines = (t) => (t.match(/\n/g) || []).length + 1;
+const txIsHttp = (e) => /^(GET|POST|PATCH|PUT|DELETE) /.test(e.command || '');
+function txMeta(e) {
+  const bits = [e.status === 'error' ? 'failed' : 'OK'];
+  if (e.ms !== undefined) bits.push(e.ms + ' ms');
+  if (e.count !== undefined) bits.push(e.count + (e.count === 1 ? ' item' : ' items'));
+  if (e.note) bits.push(e.note);
+  return bits.join(' · ');
+}
+
+function txPanel(runId, title) {
+  const s = txStore(runId);
+  if (!s.el) {
+    s.list = el('div', { class: 'tx-console', role: 'log', 'aria-live': 'polite' });
+    s.countEl = el('span', { class: 'muted small' });
+    const openAll = (open) => s.list.querySelectorAll('details').forEach(d => { d.open = open; });
+    s.el = el('details', { class: 'tx', open: true },
+      el('summary', {}, el('b', {}, title || 'Commands and responses'), ' ', s.countEl),
+      el('div', { class: 'row tx-tools' },
+        el('span', { class: 'muted small', style: { flex: 1 } }, 'Every command Deckhand sent to Microsoft and what came back, in order. Passwords and tokens show as [hidden].'),
+        el('button', { class: 'ghost small', onclick: () => openAll(true) }, 'Expand all'),
+        el('button', { class: 'ghost small', onclick: () => openAll(false) }, 'Collapse all'),
+        el('button', { class: 'ghost small', onclick: () => copyTranscript(runId) }, 'Copy all')),
+      s.list);
+    s.entries.forEach(e => appendTx(s, e));
+    updateTxHeader(s);
+  }
+  return s.el;
+}
+
+function updateTxHeader(s) {
+  if (!s.countEl) return;
+  const cmds = s.entries.filter(e => e.kind !== 'section');
+  const failed = cmds.filter(e => e.status === 'error').length;
+  s.countEl.textContent = `(${cmds.length} command${cmds.length === 1 ? '' : 's'}${failed ? `, ${failed} failed` : ''})`;
+  if (!s.entries.length) {
+    const msg = s.fetched ? 'No commands yet.' : 'Loading...';
+    const e = s.list.querySelector('.tx-empty');
+    if (e) e.textContent = msg; else s.list.append(el('div', { class: 'tx-empty' }, msg));
+  }
+}
+
+// One block of text (request body or response): short ones open, long ones collapsed to one line.
+function txBlock(label, text, extra) {
+  const lines = txLines(text);
+  return el('details', { class: 'tx-block', open: lines <= 12 },
+    el('summary', {}, label, el('span', { class: 'muted' }, ` · ${lines} line${lines === 1 ? '' : 's'}${extra ? ' · ' + extra : ''}`)),
+    el('pre', {}, text));
+}
+
+function appendTx(s, e) {
+  const list = s.list;
+  const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 40;
+  const empty = list.querySelector('.tx-empty'); if (empty) empty.remove();
+  if (e.kind === 'section') {
+    list.append(el('div', { class: 'tx-section' }, e.command));
+  } else {
+    const parts = [el('div', { class: 'tx-cmd' },
+      el('span', { class: 'tx-n' }, '#' + e.n), el('span', { class: 'tx-time' }, txTime(e.at)),
+      el('span', { class: 'tx-kind ' + e.kind }, txKinds[e.kind] || e.kind),
+      el('span', { class: 'tx-meta' + (e.status === 'error' ? ' bad' : '') }, txMeta(e))),
+      el('div', { class: 'tx-line' }, el('span', { class: 'tx-prompt' }, txIsHttp(e) ? '' : 'PS> '), e.command)];
+    if (e.request) parts.push(txBlock('Request body', e.request, e.requestSize ? `cut to the first ${txSize(e.request.length)} of ${txSize(e.requestSize)}` : ''));
+    if (e.status === 'error') parts.push(el('pre', { class: 'tx-error' }, e.error || 'Failed'));
+    else if (e.response) parts.push(txBlock('Response', e.response, e.truncated ? `cut to the first ${txSize(e.response.length)} of ${txSize(e.responseSize)}` : txSize(e.responseSize || e.response.length)));
+    else parts.push(el('div', { class: 'tx-none' }, '(no output)'));
+    arr(e.warnings).forEach(w => parts.push(el('div', { class: 'tx-warn' }, '⚠ ', w)));
+    list.append(el('div', { class: 'tx-entry' + (e.status === 'error' ? ' failed' : '') }, parts));
+  }
+  if (atBottom) list.scrollTop = list.scrollHeight;
+}
+
+function transcriptText(entries) {
+  return entries.map(e => {
+    if (e.kind === 'section') return `== ${e.command} ==`;
+    const out = [`#${e.n} ${txTime(e.at)} [${txKinds[e.kind] || e.kind}] ${txIsHttp(e) ? '' : 'PS> '}${e.command}  (${txMeta(e)})`];
+    if (e.request) out.push('Request body:', e.request);
+    if (e.status === 'error') out.push('Error: ' + (e.error || 'Failed'));
+    else out.push('Response:', e.response || '(no output)' + '');
+    if (e.truncated) out.push(`(response cut to the first ${txSize(e.response.length)} of ${txSize(e.responseSize)})`);
+    arr(e.warnings).forEach(w => out.push('Warning: ' + w));
+    return out.join('\n');
+  }).join('\n\n');
+}
+async function copyTranscript(runId) {
+  await navigator.clipboard.writeText(transcriptText(txStore(runId).entries));
+  toast('Commands and responses copied');
 }
 
 // ---------- main views ----------
@@ -291,7 +415,7 @@ const sweepOnly = (t) => t.target === 'AllTenants' || (t.sweep && !state.tenant)
 function openTask(t) {
   if (!state.tenant && !sweepOnly(t)) { toast('Pick a client first.'); return; }
   if ((t.target === 'User' || t.target === 'Mailbox') && !state.user && !t.bulk) { toast('Find and pick a user first.'); state.task = null; render(); return; }
-  state.task = t; state.preflight = null; state.run = null; state.lastText = ''; state.bulk = null;
+  state.task = t; state.preflight = null; state.run = null; state.lastText = ''; state.bulk = null; state.tx = {};
   render();
 }
 
@@ -361,19 +485,21 @@ async function runPreflight() {
   render();
   try {
     const run = await api('POST', '/api/runs', { taskId: state.task.id, mode: 'preflight', tenantId: state.tenant.TenantId, target: target(), parameters: params });
-    const status = document.querySelector('#preflightStatus');
-    const done = await waitForRun(run.runId, (ev) => { const s = document.querySelector('#preflightStatus'); if (s && ev.type === 'status') s.textContent = ev.message + '...'; });
+    state.preflight.runId = run.runId;
+    const box = $('preflightLoading'); if (box) box.append(txPanel(run.runId, 'Commands and responses (check)'));
+    const done = await waitForRun(run.runId, (ev) => { const s = document.querySelector('#preflightStatus'); if (s && ev.type === 'status') s.textContent = ev.message + '...'; }, { transcript: true });
     const pre = done.events.find(e => e.type === 'preflight');
     const err = done.events.find(e => e.type === 'error');
-    state.preflight = pre ? { card: pre.card, steps: arr(pre.steps), notes: arr(pre.notes) } : { error: err ? err.message : 'The check did not return a step list.' };
+    state.preflight = pre ? { card: pre.card, steps: arr(pre.steps), notes: arr(pre.notes), runId: run.runId } : { error: err ? err.message : 'The check did not return a step list.', runId: run.runId };
   } catch (e) { state.preflight = { error: e.message }; }
   render();
 }
 
 function renderPreflight() {
   const p = state.preflight;
-  if (p.loading) return el('div', { class: 'card' }, el('div', { id: 'preflightStatus', class: 'status-line' }, 'Starting...'));
-  if (p.error) return errBox(p.error, 'card error');
+  if (p.loading) return el('div', { class: 'card', id: 'preflightLoading' }, el('div', { id: 'preflightStatus', class: 'status-line' }, 'Starting...'),
+    p.runId ? txPanel(p.runId, 'Commands and responses (check)') : null);
+  if (p.error) return el('div', {}, errBox(p.error, 'card error'), p.runId ? el('div', { class: 'card' }, txPanel(p.runId, 'Commands and responses (check)')) : null);
   const card = p.card || {};
   const cardBox = el('div', { class: 'card' }, el('h3', {}, card.Title || 'Before you run'),
     arr(card.Lines).map(l => el('div', {}, l)),
@@ -413,7 +539,8 @@ function renderPreflight() {
     el('div', { class: 'row', style: { marginTop: '10px' } }, needsTyped ? confirm : null, runBtn, dryBtn));
   box.dataset.expect = needsTyped ? expect : '';
   setTimeout(updateRunButton, 0);
-  return el('div', {}, cardBox, box);
+  const tx = p.runId ? el('div', { class: 'card' }, txPanel(p.runId, 'Commands and responses (check)')) : null;
+  return el('div', {}, cardBox, box, tx);
 }
 
 function updateRunButton() {
@@ -446,11 +573,12 @@ async function startRun(mode, params, sel) {
   try {
     const run = await api('POST', '/api/runs', { taskId: state.task.id, mode, tenantId: state.tenant.TenantId, target: target(), parameters: params, selections: sel, ticket });
     state.run.runId = run.runId;
+    renderRunArea();
     const done = await waitForRun(run.runId, (ev) => {
       state.run.events.push(ev);
       if (ev.type === 'status') state.run.statusText = ev.message + '...';
       renderRunArea();
-    });
+    }, { transcript: true });
     state.run.status = done.status;
     const t = await api('GET', `/api/runs/${run.runId}/text?secrets=1`);
     state.lastText = t.text;
@@ -504,7 +632,8 @@ function renderSweepArea(area) {
         el('td', { class: 'small' }, first),
         el('td', {}, el('button', { class: 'ghost small', onclick: () => { r.open[c.tenantId] = !r.open[c.tenantId]; renderRunArea(); } }, r.open[c.tenantId] ? 'Hide' : 'Show'),
           c.status === 'completed' ? el('button', { class: 'ghost small', onclick: () => copySweepClient(c.tenantId) }, 'Copy') : null))];
-      if (r.open[c.tenantId]) row.push(el('tr', {}, el('td', { colspan: 4 }, el('div', { class: 'result' }, c.status === 'completed' ? (c.text || '(no text)') : c.error))));
+      if (r.open[c.tenantId]) row.push(el('tr', {}, el('td', { colspan: 4 }, el('div', { class: 'result' }, c.status === 'completed' ? (c.text || '(no text)') : c.error),
+        txPanelFor(c.runId))));
       return row;
     })));
   if (r.status !== 'running' && state.lastText) parts.push(el('div', { class: 'row', style: { marginTop: '8px' } },
@@ -581,7 +710,7 @@ function renderBulkPreview(t) {
       el('td', {}, el('button', { class: 'ghost small', onclick: () => { b.open[r.number] = !b.open[r.number]; refreshBulk(); } }, b.open[r.number] ? 'Hide' : 'Steps')))];
     if (b.open[r.number]) out.push(el('tr', {}, el('td', { colspan: 6 }, el('ul', { class: 'steps' }, arr(r.steps).map(s => el('li', { class: s.locked ? 'locked' : '' },
       el('div', { class: 'step-head' }, el('span', { class: 'title' }, (s.enabled && !s.locked ? '☑ ' : '☐ ') + s.title), el('span', { class: 'state ' + s.state }, s.state)),
-      (s.reason || s.detail) ? el('div', { class: 'step-body' }, s.reason || s.detail) : null))))));
+      (s.reason || s.detail) ? el('div', { class: 'step-body' }, s.reason || s.detail) : null))), txPanelFor(r.runId))));
     return out;
   });
   parts.push(el('table', {}, el('tr', {}, el('th', {}, ''), el('th', {}, '#'), el('th', {}, 'User'), el('th', {}, 'Check'), el('th', {}, 'Steps that will run'), el('th', {}, '')), rows));
@@ -634,7 +763,7 @@ function renderBulkRunArea(area) {
           el('button', { class: 'ghost small', onclick: () => copyBulkRow(x.number) }, 'Copy')))];
       if (r.open[x.number]) out.push(el('tr', {}, el('td', { colspan: 5 }, el('ul', { class: 'steps' }, steps.map(s => el('li', {},
         el('div', { class: 'step-head' }, el('span', { class: 'title' }, s.title), el('span', { class: 'state ' + s.status }, s.status)),
-        (s.message || s.error) ? el('div', { class: 'step-body' }, [s.message, s.error].filter(Boolean).join('; ')) : null))))));
+        (s.message || s.error) ? el('div', { class: 'step-body' }, [s.message, s.error].filter(Boolean).join('; ')) : null))), txPanelFor(x.runId))));
       return out;
     })));
   if (r.status !== 'running' && state.lastText) parts.push(renderResult());
@@ -663,6 +792,7 @@ function renderRunArea() {
   errors.forEach(e => parts.push(errBox(e.message)));
   if (data && data.data && typeof data.data === 'object') parts.push(renderData(data.data));
   if (r.status !== 'running' && state.lastText) parts.push(renderResult());
+  if (r.runId) parts.push(txPanel(r.runId));
   area.replaceChildren(el('div', { class: 'card' }, el('h3', {}, r.mode === 'dryrun' ? 'Dry run' : 'Result'), parts));
 }
 
@@ -708,7 +838,7 @@ async function renderSettings(m) {
     const v = {};
     for (const k of ['AccentColor']) v[k] = $('s_' + k).value.trim();
     for (const k of ['LogRetentionDays', 'IdleTimeoutMinutes']) v[k] = Number($('s_' + k).value);
-    for (const k of ['ExchangeDisableWAM', 'TeamsDisableWAM', 'IncludePasswordInCopy']) v[k] = $('s_' + k).checked;
+    for (const k of ['ExchangeDisableWAM', 'TeamsDisableWAM', 'IncludePasswordInCopy', 'RecordCommands']) v[k] = $('s_' + k).checked;
     v.ConfirmationStyle = style.value;
     v.GraphClientSignIn = clientSignIn.value;
     try { await api('POST', '/api/settings', v); state.session = await api('GET', '/api/session'); toast('Saved'); } catch (e) { toast(e.message, 5000); }
@@ -717,6 +847,7 @@ async function renderSettings(m) {
     el('div', { class: 'grid' },
       el('label', {}, 'Destructive task confirmation'), style,
       f('IncludePasswordInCopy', 'Include passwords in copied text by default', '', 'bool'),
+      f('RecordCommands', 'Show Exchange, Teams and SharePoint commands in Commands and responses (Graph requests are always shown)', '', 'bool'),
       f('ExchangeDisableWAM', 'Exchange sign-in without WAM (GDAP fix)', '', 'bool'),
       f('TeamsDisableWAM', 'Teams sign-in without WAM', '', 'bool'),
       el('label', { for: 's_GraphClientSignIn' }, 'Client sign-in (Microsoft Graph)'), clientSignIn,

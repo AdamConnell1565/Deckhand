@@ -24,6 +24,7 @@ function Get-DeckhandSetting {
         # and remember DeviceCode if that was needed; Windows = WAM only; DeviceCode = device code only.
         GraphClientSignIn     = 'Auto'
         IncludePasswordInCopy = $true
+        RecordCommands        = $true       # run transcript also records Exchange/Teams/SharePoint commands (Graph requests always)
         RequireSignedTasks    = $false      # turn on once the MSP signs task folders
         ShareMailboxLimitGB   = 50
         PinnedTenants         = @()

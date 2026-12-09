@@ -53,13 +53,13 @@ function Invoke-DeckhandApi {
             }
             '^GET /settings$' {
                 $s = Get-DeckhandSetting
-                $keys = 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'TeamsDisableWAM', 'GraphClientSignIn', 'IncludePasswordInCopy', 'RequireSignedTasks'
+                $keys = 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'TeamsDisableWAM', 'GraphClientSignIn', 'IncludePasswordInCopy', 'RecordCommands', 'RequireSignedTasks'
                 $out = [ordered]@{}; foreach ($k in $keys) { $out[$k] = $s[$k] }
                 $out.LogFolder = Get-DeckhandPath -Kind Logs
                 return & $ok $out
             }
             '^POST /settings$' {
-                $allowed = 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'TeamsDisableWAM', 'GraphClientSignIn', 'IncludePasswordInCopy'
+                $allowed = 'LogRetentionDays', 'ConfirmationStyle', 'AccentColor', 'IdleTimeoutMinutes', 'ExchangeDisableWAM', 'TeamsDisableWAM', 'GraphClientSignIn', 'IncludePasswordInCopy', 'RecordCommands'
                 $v = @{}
                 foreach ($k in $Body.Keys) { if ($k -in $allowed) { $v[$k] = $Body[$k] } }
                 if ($v.ConfirmationStyle -and $v.ConfirmationStyle -notin 'typed', 'click') { return & $bad 400 'Confirmation style must be typed or click.' }
@@ -168,6 +168,12 @@ function Invoke-DeckhandApi {
                 $events = @(Get-DeckhandRunEvent -RunId $runId -After $after -RevealSecrets)
                 Update-DeckhandFromRunEvent -RunId $runId -Events $events
                 return & $ok @{ status = (Get-DeckhandRunStatus -RunId $runId); events = $events }
+            }
+            '^GET /runs/([\w-]+)/transcript$' {
+                $offset = 0L
+                if ($Query.offset -and -not [long]::TryParse([string]$Query.offset, [ref]$offset)) { return & $bad 400 'Bad offset.' }
+                $t = Get-DeckhandRunTranscript -RunId $Matches[1] -Offset $offset
+                return & $ok @{ entries = @($t.entries); offset = $t.offset }
             }
             '^GET /runs/([\w-]+)/text$' {
                 $tp = @{ RunId = $Matches[1]; IncludeSecrets = ([string]$Query.secrets -eq '1') }

@@ -15,6 +15,13 @@
   (`tasks/system.tenants`). So Graph and Exchange assemblies never load in the long-running process, and
   they never share a process with each other beyond one run.
 - **Progress** flows through `runs\<id>\events.jsonl`; the UI polls `/api/runs/<id>/events?after=n`.
+- **Commands and responses** (run transcript) go to `runs\<id>\transcript.jsonl`, one JSON line per command:
+  Graph requests from `Invoke-DeckhandGraph`, and Exchange/Teams/SharePoint/Graph-module cmdlets through a
+  pass-through wrapper set with PowerShell's own `PostCommandLookupAction` (no generated code; the module's own
+  internal calls are not recorded). Secrets are hidden, lists over 200 items and text over 200,000 characters are
+  cut (the UI says so). The UI polls `/api/runs/<id>/transcript?offset=<bytes>` and shows a console-style panel
+  with collapsible request and response blocks. Setting `RecordCommands = $false` keeps Graph only, as a fallback
+  if a module ever misbehaves behind the wrapper. Run folders (and their transcripts) are kept for a day.
   Event types: `status`, `signedIn`, `tenantInfo`, `preflight`, `step`, `data`, `result`, `error`, `end`.
 - **Secrets** (generated passwords, typed passwords) are DPAPI-encrypted for the current Windows user in
   run folders, stripped from logs, masked on screen, and included in the copied text only when asked.

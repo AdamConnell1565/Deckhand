@@ -8,6 +8,8 @@ function Invoke-DeckhandGraph {
         pipeline one by one, exactly like a Mock that returns @(...) does. So `@(Invoke-DeckhandGraph ... -All)`
         is always the list of items, and tests see the same shape as real runs (0 items = nothing,
         1 item = that item). Wrap in @() before using .Count.
+        Every request (each page too) and its response or error goes into the run transcript
+        (Write-DeckhandTrace), so the engineer can see exactly what was sent and what came back.
     .PARAMETER Uri
         Relative ('/v1.0/users/...') or absolute Graph URL.
     .PARAMETER Eventual
@@ -28,7 +30,7 @@ function Invoke-DeckhandGraph {
         $params.Body = if ($Body -is [string]) { $Body } else { $Body | ConvertTo-Json -Depth 10 -Compress }
         $params.ContentType = 'application/json'
     }
-    $response = Invoke-MgGraphRequest @params
+    $response = Send-DeckhandGraphRequest -Params $params -Eventual:$Eventual
     if (-not $All) { return $response }
 
     while ($response) {
@@ -37,6 +39,6 @@ function Invoke-DeckhandGraph {
         if (-not $next) { break }
         $params.Uri = $next
         $params.Remove('Body'); $params.Remove('ContentType')
-        $response = Invoke-MgGraphRequest @params
+        $response = Send-DeckhandGraphRequest -Params $params -Eventual:$Eventual
     }
 }

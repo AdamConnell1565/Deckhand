@@ -24,10 +24,17 @@ function Invoke-DeckhandWorkerHost {
         Target = if ($req.target) { $req.target.userPrincipalName ?? $req.target.displayName ?? $req.target.id } else { '' }
     }
 
+    # Run transcript (Commands and responses in the UI): numbering starts again, typed passwords are hidden.
+    $script:DeckhandTraceNumber = 0
+    $script:DeckhandTraceSecrets = [System.Collections.Generic.List[string]]::new()
+
     $parameters = @{}
     if ($req.parameters) { foreach ($k in $req.parameters.Keys) { $parameters[$k] = $req.parameters[$k] } }
     foreach ($p in @($task.Parameters)) {
-        if ($p.Type -eq 'password' -and $parameters[$p.Name]) { $parameters[$p.Name] = Unprotect-DeckhandSecret -Value ([string]$parameters[$p.Name]) }
+        if ($p.Type -eq 'password' -and $parameters[$p.Name]) {
+            $parameters[$p.Name] = Unprotect-DeckhandSecret -Value ([string]$parameters[$p.Name])
+            Register-DeckhandTraceSecret -Value ([string]$parameters[$p.Name])
+        }
         if ($null -eq $parameters[$p.Name] -and $null -ne $p.Default) { $parameters[$p.Name] = $p.Default }
     }
 
@@ -49,8 +56,15 @@ function Invoke-DeckhandWorkerHost {
 
     $connected = @{ Graph = $false; Exchange = $false; SharePoint = $false; Teams = $false }
     $status = 'completed'
+    $tracing = $false
     try {
         Write-DeckhandLog -Run $logRun -Entry ([ordered]@{ event = 'start'; mode = $req.mode })
+        # Record every Exchange/Teams/SharePoint/Graph module command in the transcript (Graph requests
+        # are recorded by Invoke-DeckhandGraph). Setting RecordCommands = $false turns the module part off.
+        if ((Get-DeckhandSetting -Name RecordCommands) -ne $false) {
+            try { Enable-DeckhandCommandTrace; $tracing = $true } catch { }
+        }
+        if (@($task.Connections).Count) { Write-DeckhandTrace -Kind section -Command 'Sign in' -NoResponse }
 
         # Sign in.
         $graphTenant = if ($task.TenantScope -eq 'Partner') {
@@ -107,12 +121,14 @@ function Invoke-DeckhandWorkerHost {
 
         if ($req.mode -eq 'query') {
             Write-DeckhandStatus -Message 'Reading'
+            Write-DeckhandTrace -Kind section -Command 'Read (changes nothing)' -NoResponse
             $q = Invoke-Query -Context $context
             if ($q -isnot [System.Collections.IDictionary]) { $q = @{ Data = $q; Text = '' } }
             Write-DeckhandEvent -Event ([ordered]@{ type = 'data'; data = $q.Data; text = [string]$q.Text })
             Write-DeckhandLog -Run $logRun -Entry ([ordered]@{ event = 'query'; result = 'done' })
         } else {
             Write-DeckhandStatus -Message 'Checking (read-only)'
+            Write-DeckhandTrace -Kind section -Command 'Check current state (changes nothing)' -NoResponse
             $pre = Invoke-Preflight -Context $context
             if ($pre -isnot [System.Collections.IDictionary]) { throw 'Invoke-Preflight must return @{ Card = ...; Steps = @(...) }.' }
             $steps = @($pre.Steps | Where-Object { $_ })
@@ -130,6 +146,7 @@ function Invoke-DeckhandWorkerHost {
                         $results.Add($r); Write-DeckhandEvent -Event $r
                     }
                 } else {
+                    Write-DeckhandTrace -Kind section -Command 'Make the changes' -NoResponse
                     try {
                         Invoke-Task -Context $context | ForEach-Object {
                             if ($_ -is [System.Collections.IDictionary] -and $_.type -eq 'step') {
@@ -156,6 +173,7 @@ function Invoke-DeckhandWorkerHost {
         Write-DeckhandEvent -Event ([ordered]@{ type = 'error'; message = $msg })
         Write-DeckhandLog -Run $logRun -Entry ([ordered]@{ event = 'error'; error = $msg })
     } finally {
+        if ($connected.Exchange -or $connected.SharePoint -or $connected.Teams) { Write-DeckhandTrace -Kind section -Command 'Sign out' -NoResponse }
         if ($connected.Exchange) { try { Disconnect-ExchangeOnline -Confirm:$false -ErrorAction SilentlyContinue | Out-Null } catch { } }
         if ($connected.SharePoint) { try { Disconnect-SPOService -ErrorAction SilentlyContinue | Out-Null } catch { } }
         if ($connected.Teams) { try { Disconnect-MicrosoftTeams -ErrorAction SilentlyContinue | Out-Null } catch { } }
@@ -163,6 +181,7 @@ function Invoke-DeckhandWorkerHost {
         # prompt on every run. The Graph session ends when this process exits.
         Write-DeckhandEvent -Event ([ordered]@{ type = 'end'; status = $status })
         Write-DeckhandLog -Run $logRun -Entry ([ordered]@{ event = 'end'; result = $status })
+        if ($tracing) { Disable-DeckhandCommandTrace }
         $script:DeckhandRunFolder = $null
     }
 }

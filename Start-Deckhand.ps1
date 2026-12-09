@@ -6,7 +6,7 @@
 [CmdletBinding()]
 param([switch]$NoBrowser, [int]$Port)
 $ErrorActionPreference = 'Stop'
-if ($PSVersionTable.PSVersion -lt [version]'7.6') { throw 'Deckhand needs PowerShell 7.6 or later (Exchange Online module 3.10+). Run Install-Deckhand.cmd again to update.' }
+if ($PSVersionTable.PSVersion -lt [version]'7.6') { throw 'Deckhand needs PowerShell 7.6 or later (Exchange Online module 3.10+). Run the Deckhand install command again to update (see README).' }
 $root = $PSScriptRoot
 $modules = Join-Path $root 'modules'
 if (Test-Path $modules) { $env:PSModulePath = "$modules$([IO.Path]::PathSeparator)$env:PSModulePath" }

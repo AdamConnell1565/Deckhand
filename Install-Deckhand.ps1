@@ -6,16 +6,17 @@
        this folder (runtime\pwsh). Nothing is installed system-wide.
     2. Saves the pinned modules (config\modules.psd1) into this folder (modules\), so other module
        installs on the PC can't break Deckhand.
+       Module versions that are no longer pinned are removed.
     3. Adds Deckhand shortcuts to your Start menu and desktop.
     Runs in Windows PowerShell 5.1 or PowerShell 7. Double-click Install-Deckhand.cmd to run it.
 #>
 [CmdletBinding()]
-param([switch]$NoShortcuts, [switch]$IncludeDevModules)
+param([switch]$NoShortcuts, [switch]$IncludeDevModules, [string]$Root)
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
-$root = $PSScriptRoot
+$root = if ($Root) { $Root } else { $PSScriptRoot }
 $pins = Import-PowerShellDataFile (Join-Path $root 'config\modules.psd1')
 function Say($m) { Write-Host "  $m" }
 Write-Host 'Deckhand setup (no admin rights needed)' -ForegroundColor Cyan
@@ -53,9 +54,31 @@ if (-not $pwsh) {
     New-Item -ItemType Directory -Path $dest -Force | Out-Null
     Expand-Archive -Path $zip -DestinationPath $dest -Force
     Remove-Item $zip -Force
-    Get-ChildItem $dest -Recurse -File | Unblock-File
     $pwsh = $bundled
     Say "PowerShell $ver unpacked to runtime\pwsh."
+}
+
+# Execution policy: Deckhand starts its scripts without -ExecutionPolicy Bypass (antivirus and EDR tools
+# flag that), so PowerShell's own policy must allow local scripts. PowerShell 7 allows them by default
+# (RemoteSigned). If this account's policy is Restricted and Group Policy doesn't set one, set
+# RemoteSigned for this user only (Microsoft's recommended setting, no admin). Windows PowerShell gets
+# the same, because SharePoint tasks load their module through it.
+$policyFix = @'
+$gpo = @('MachinePolicy', 'UserPolicy' | ForEach-Object { Get-ExecutionPolicy -Scope $_ }) | Where-Object { $_ -ne 'Undefined' } | Select-Object -First 1
+if ($gpo) { 'gpo:' + $gpo; return }
+$user = Get-ExecutionPolicy -Scope CurrentUser
+$machine = Get-ExecutionPolicy -Scope LocalMachine
+$current = if ($user -ne 'Undefined') { $user } elseif ($machine -ne 'Undefined') { $machine } elseif ($PSVersionTable.PSEdition -eq 'Core') { 'RemoteSigned' } else { 'Restricted' }
+if ($current -in 'Restricted', 'Undefined') {
+    try { Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force -ErrorAction Stop } catch { }
+    if ((Get-ExecutionPolicy -Scope CurrentUser) -eq 'RemoteSigned') { 'changed' }
+}
+'@
+# No double quotes in $policyFix: Windows PowerShell 5.1 mangles them when passing arguments to a program.
+foreach ($exe in $pwsh, 'powershell.exe') {
+    $out = "$(& $exe -NoProfile -Command $policyFix 2>$null)"
+    if ($out -eq 'changed') { Say "Allowed local scripts for your account in $(Split-Path $exe -Leaf) (RemoteSigned, current user only)." }
+    elseif ($out -in 'gpo:AllSigned', 'gpo:Restricted') { Say "Group Policy sets $(Split-Path $exe -Leaf) to $($out.Substring(4)): Deckhand needs RemoteSigned or signed scripts (see docs/setup.md)." }
 }
 
 # 2. Modules, saved into the app folder with PSResourceGet (ships with PowerShell 7.4 and later).
@@ -67,10 +90,28 @@ foreach ($m in $list) {
     $target = Join-Path $modulesDir "$($m.Name)\$($m.Version)"
     if (Test-Path $target) { Say "$($m.Name) $($m.Version) already present."; continue }
     Say "Saving $($m.Name) $($m.Version)..."
-    & $pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $root 'tools\Save-DeckhandModule.ps1') -Name $m.Name -Version $m.Version -Path $modulesDir
+    & $pwsh -NoProfile -File (Join-Path $root 'tools\Save-DeckhandModule.ps1') -Name $m.Name -Version $m.Version -Path $modulesDir
     if ($LASTEXITCODE) { throw "Could not save $($m.Name) $($m.Version). Check the internet connection or proxy and run setup again." }
 }
-Get-ChildItem $modulesDir -Recurse -File | Unblock-File
+# Remove module versions that are no longer pinned, so an old copy can never load instead of the pin.
+$pinned = @($pins.Modules) + @($pins.DevModules)
+foreach ($dir in Get-ChildItem $modulesDir -Directory) {
+    $wanted = @($pinned | Where-Object Name -eq $dir.Name | ForEach-Object Version)
+    if (-not $wanted.Count) { continue }   # not a module Deckhand pins (e.g. a saved dependency)
+    foreach ($v in Get-ChildItem $dir.FullName -Directory) {
+        if ($wanted -notcontains $v.Name) {
+            Say "Removing $($dir.Name) $($v.Name) (no longer pinned)."
+            Remove-Item $v.FullName -Recurse -Force
+        }
+    }
+}
+# A copy downloaded with a browser (the by-hand route) carries Windows' "from the internet" mark, which
+# stops RemoteSigned from running it. Clear it only where it is present; downloads made by Deckhand's
+# own installer don't have it, so normally this does nothing.
+Get-ChildItem $root -Recurse -File |
+    Where-Object { $_.FullName -notlike (Join-Path $root 'runtime\*') -and $_.FullName -notlike (Join-Path $root 'modules\*') } |
+    Where-Object { Get-Item -LiteralPath $_.FullName -Stream Zone.Identifier -ErrorAction SilentlyContinue } |
+    Unblock-File
 
 # 3. Shortcuts (per user, no admin).
 if (-not $NoShortcuts) {
@@ -79,7 +120,7 @@ if (-not $NoShortcuts) {
     foreach ($p in $places) {
         $lnk = $shell.CreateShortcut((Join-Path $p 'Deckhand.lnk'))
         $lnk.TargetPath = $pwsh
-        $lnk.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Minimized -File `"$(Join-Path $root 'Start-Deckhand.ps1')`""
+        $lnk.Arguments = "-NoProfile -WindowStyle Minimized -File `"$(Join-Path $root 'Start-Deckhand.ps1')`""
         $lnk.WorkingDirectory = $root
         $lnk.Description = 'Deckhand: Microsoft 365 admin for MSP engineers'
         $icon = Join-Path $root 'assets\deckhand.ico'

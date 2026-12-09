@@ -97,7 +97,7 @@ unsigned task folders.
 
 ## For each engineer (once, no admin rights)
 
-1. Run the one-command install from the README (or copy the folder and double-click `Install-Deckhand.cmd`).
+1. Run the one-command install from the README (or copy the folder and double-click `Install-Deckhand.cmd`). The same command updates; `uninstall.ps1` removes it.
 2. Start Deckhand and click **Sign in**. Sign in with your MSP admin account (MFA) in the window that opens.
 3. Your GDAP clients and roles appear on the left. **Refresh client list** reads them again.
 

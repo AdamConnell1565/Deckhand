@@ -11,7 +11,7 @@ function Start-DeckhandSignIn {
     param([string]$TenantId, [string]$TenantName, [string[]]$Scopes)
     $requestId = [guid]::NewGuid().ToString()
     $script = Join-Path (Get-DeckhandPath -Kind AppRoot) 'tools/SignIn-Deckhand.ps1'
-    $argList = @('-NoLogo', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$script`"", '-RequestId', $requestId)
+    $argList = @('-NoLogo', '-NoProfile', '-File', "`"$script`"", '-RequestId', $requestId)
     if ($TenantId) { $argList += @('-TenantId', $TenantId) }
     $Scopes = @($Scopes | Where-Object { $_ -match '^[A-Za-z0-9.]+$' })
     if ($Scopes) { $argList += @('-Scopes', ($Scopes -join ',')) }
